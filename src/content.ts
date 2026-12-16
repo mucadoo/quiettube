@@ -3,6 +3,7 @@ import { HIDE_SELECTORS, VISUAL_RULES } from './selectors';
 import { configureSpeedControl } from './speedControl';
 import { configurePlayerShortcuts } from './shortcuts';
 import { configureCustomFeedEditor } from './customFeedEditor';
+import { configurePlayerOverlays } from './playerOverlays';
 
 const STYLE_ID = 'quiettube-style';
 
@@ -91,6 +92,10 @@ function applySettings(settings: Settings): void {
     enabled: settings.enabled,
     hideChips: settings.enabled && settings.chips,
     hideByDefault: settings.enabled && settings.hideCustomFeedEditor,
+  });
+  configurePlayerOverlays({
+    endscreen: settings.enabled && settings.endscreen,
+    endRecommendations: settings.enabled && settings.endRecommendations,
   });
 }
 

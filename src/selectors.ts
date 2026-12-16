@@ -46,20 +46,8 @@ export const HIDE_SELECTORS: Partial<Record<Feature, string[]>> = {
   sidebar: ['ytd-watch-flexy #related'],
   comments: ['ytd-watch-flexy #comments'],
   liveChat: ['ytd-live-chat-frame', '#chat-container', '#chat'],
-  endscreen: [
-    // Creator end cards / info teasers over the last seconds of a video
-    '.ytp-ce-element',
-    '.ytp-cards-teaser',
-  ],
-  endRecommendations: [
-    // Suggested-video wall after the video ends (and fullscreen "More videos")
-    '.ytp-endscreen-content',
-    '.html5-endscreen',
-    '.ytp-videowall-still',
-    '.ytp-modern-videowall-still',
-    '.ytp-suggestion-set',
-    '.ytp-fullscreen-grid',
-  ],
+  // endscreen + endRecommendations are handled by playerOverlays.ts
+  // (player shadow DOM + visibility:hidden for cards to avoid scrubber freezes).
   merch: [
     'ytd-merch-shelf-renderer',
     'ytd-ticket-shelf-renderer',

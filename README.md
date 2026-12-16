@@ -149,13 +149,6 @@ export const SELECTORS: Record<Feature, string[]> = {
     'ytd-guide-entry-renderer:has(a[href="/shorts"])',
     'ytd-mini-guide-entry-renderer[aria-label="Shorts"]',
   ],
-  endscreen: ['.ytp-ce-element', '.ytp-cards-teaser'],
-  endRecommendations: [
-    '.ytp-endscreen-content',
-    '.html5-endscreen',
-    '.ytp-suggestion-set',
-    '.ytp-fullscreen-grid',
-  ],
 };
 ```
 
