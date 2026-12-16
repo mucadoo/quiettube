@@ -467,6 +467,33 @@ function bindVideo(): void {
   }
 }
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+}
+
+/**
+ * YouTube's native Shift+, / Shift+. shortcuts hard-cap at 2x.
+ * Intercept them so QuietTube can keep stepping through the unlocked 0.25x–4x range.
+ */
+function onKeyDown(e: KeyboardEvent): void {
+  if (!active || e.ctrlKey || e.metaKey || e.altKey || isEditableTarget(e.target)) return;
+
+  const decrease = e.key === '<' || (e.key === ',' && e.shiftKey) || (e.code === 'Comma' && e.shiftKey);
+  const increase = e.key === '>' || (e.key === '.' && e.shiftKey) || (e.code === 'Period' && e.shiftKey);
+  if (!decrease && !increase) return;
+
+  e.preventDefault();
+  e.stopPropagation();
+  e.stopImmediatePropagation();
+
+  bindVideo();
+  const cur = getVideo()?.playbackRate ?? preferredSpeed;
+  applySpeed(cur + (increase ? 0.25 : -0.25));
+}
+
 function onDocumentClick(e: MouseEvent): void {
   const target = e.target as HTMLElement | null;
   if (!target) return;
@@ -516,6 +543,7 @@ export function configureSpeedControl(config: SpeedConfig): void {
       bindVideo();
       window.addEventListener('yt-navigate-finish', onNavigate);
       document.addEventListener('click', onDocumentClick, true);
+      document.addEventListener('keydown', onKeyDown, true);
       applySpeed(targetSpeed, false);
     } else if (prevDefault !== config.defaultSpeed && config.defaultSpeed > 0) {
       // User explicitly changed Default speed in the popup -> apply immediately
@@ -527,6 +555,7 @@ export function configureSpeedControl(config: SpeedConfig): void {
     active = false;
     window.removeEventListener('yt-navigate-finish', onNavigate);
     document.removeEventListener('click', onDocumentClick, true);
+    document.removeEventListener('keydown', onKeyDown, true);
     cleanupImmediately();
     document.getElementById(STYLE_ID)?.remove();
     if (boundVideo) {
