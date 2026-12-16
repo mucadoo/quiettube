@@ -128,6 +128,18 @@ export const SHORTCUT_ACTIONS = {
     defaultChord: 'C',
     settingsKey: 'captionsShortcut',
   },
+  captionSizeIncrease: {
+    label: 'Larger captions',
+    description: 'Increase caption font size (YouTube + / =)',
+    defaultChord: '=',
+    settingsKey: 'captionSizeIncreaseShortcut',
+  },
+  captionSizeDecrease: {
+    label: 'Smaller captions',
+    description: 'Decrease caption font size (YouTube − / _)',
+    defaultChord: '-',
+    settingsKey: 'captionSizeDecreaseShortcut',
+  },
   nextVideo: {
     label: 'Next video',
     description: 'Jump to the next video in the queue / playlist',
@@ -183,6 +195,8 @@ export type Settings = Record<Feature, boolean> & {
   speedDecreaseShortcut: string;
   speedIncreaseShortcut: string;
   captionsShortcut: string;
+  captionSizeIncreaseShortcut: string;
+  captionSizeDecreaseShortcut: string;
   nextVideoShortcut: string;
   previousVideoShortcut: string;
   seekBackwardShortcut: string;
@@ -221,6 +235,8 @@ export const DEFAULT_SETTINGS: Settings = {
   speedDecreaseShortcut: 'Shift+,',
   speedIncreaseShortcut: 'Shift+.',
   captionsShortcut: 'C',
+  captionSizeIncreaseShortcut: '=',
+  captionSizeDecreaseShortcut: '-',
   nextVideoShortcut: 'Shift+N',
   previousVideoShortcut: 'Shift+P',
   seekBackwardShortcut: 'J',
@@ -242,6 +258,8 @@ export function serializeShortcut(e: KeyboardEvent): string | null {
 
   if (e.key === '<' || e.key === ',') parts.push(',');
   else if (e.key === '>' || e.key === '.') parts.push('.');
+  // Keep caption-size punctuation as YouTube emits it (= / + / - / _)
+  else if (e.key === '=' || e.key === '+' || e.key === '-' || e.key === '_') parts.push(e.key);
   else if (e.key.length === 1) parts.push(e.key.toUpperCase());
   else parts.push(e.code);
 

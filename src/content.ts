@@ -75,6 +75,8 @@ function applySettings(settings: Settings): void {
       speedDecreaseShortcut: settings.speedDecreaseShortcut,
       speedIncreaseShortcut: settings.speedIncreaseShortcut,
       captionsShortcut: settings.captionsShortcut,
+      captionSizeIncreaseShortcut: settings.captionSizeIncreaseShortcut,
+      captionSizeDecreaseShortcut: settings.captionSizeDecreaseShortcut,
       nextVideoShortcut: settings.nextVideoShortcut,
       previousVideoShortcut: settings.previousVideoShortcut,
       seekBackwardShortcut: settings.seekBackwardShortcut,

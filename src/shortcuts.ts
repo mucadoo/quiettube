@@ -8,11 +8,19 @@ import { handleSpeedShortcut, isSpeedControlActive } from './speedControl';
 
 export type ShortcutMap = Record<ShortcutSettingsKey, string>;
 
+const CAPTION_STYLE_ID = 'quiettube-caption-size-style';
+const CAPTION_SCALE_MIN = 0.5;
+const CAPTION_SCALE_MAX = 2.5;
+const CAPTION_SCALE_STEP = 0.1;
+
 let active = false;
+let captionScale = 1;
 let chords: ShortcutMap = {
   speedDecreaseShortcut: SHORTCUT_ACTIONS.speedDecrease.defaultChord,
   speedIncreaseShortcut: SHORTCUT_ACTIONS.speedIncrease.defaultChord,
   captionsShortcut: SHORTCUT_ACTIONS.captions.defaultChord,
+  captionSizeIncreaseShortcut: SHORTCUT_ACTIONS.captionSizeIncrease.defaultChord,
+  captionSizeDecreaseShortcut: SHORTCUT_ACTIONS.captionSizeDecrease.defaultChord,
   nextVideoShortcut: SHORTCUT_ACTIONS.nextVideo.defaultChord,
   previousVideoShortcut: SHORTCUT_ACTIONS.previousVideo.defaultChord,
   seekBackwardShortcut: SHORTCUT_ACTIONS.seekBackward.defaultChord,
@@ -46,6 +54,36 @@ function seekBy(seconds: number): void {
   video.currentTime = Math.max(0, video.currentTime + seconds);
 }
 
+function applyCaptionScale(): void {
+  let style = document.getElementById(CAPTION_STYLE_ID) as HTMLStyleElement | null;
+  if (!style) {
+    style = document.createElement('style');
+    style.id = CAPTION_STYLE_ID;
+    (document.head ?? document.documentElement).appendChild(style);
+  }
+
+  if (Math.abs(captionScale - 1) < 0.001) {
+    style.textContent = '';
+    return;
+  }
+
+  // Scale YouTube's caption window without fighting its own layout too hard.
+  style.textContent = `
+.caption-window, .ytp-caption-window-container .caption-window {
+  transform: scale(${captionScale}) !important;
+  transform-origin: bottom center !important;
+}
+`;
+}
+
+function adjustCaptionSize(delta: number): void {
+  captionScale = Math.min(
+    CAPTION_SCALE_MAX,
+    Math.max(CAPTION_SCALE_MIN, Math.round((captionScale + delta) * 10) / 10),
+  );
+  applyCaptionScale();
+}
+
 function runAction(action: ShortcutAction): void {
   switch (action) {
     case 'speedDecrease':
@@ -59,6 +97,12 @@ function runAction(action: ShortcutAction): void {
         'button.ytp-subtitles-button',
         '.ytp-chrome-controls .ytp-subtitles-button',
       ]);
+      break;
+    case 'captionSizeIncrease':
+      adjustCaptionSize(CAPTION_SCALE_STEP);
+      break;
+    case 'captionSizeDecrease':
+      adjustCaptionSize(-CAPTION_SCALE_STEP);
       break;
     case 'nextVideo':
       if (
@@ -119,6 +163,10 @@ function matchingAction(e: KeyboardEvent): ShortcutAction | null {
     if (eventMatchesShortcut(e, 'Shift+,')) return 'speedDecrease';
     if (eventMatchesShortcut(e, 'Shift+.')) return 'speedIncrease';
   }
+
+  // YouTube accepts both =/+ and -/_ for caption sizing.
+  if (eventMatchesShortcut(e, '=') || eventMatchesShortcut(e, '+')) return 'captionSizeIncrease';
+  if (eventMatchesShortcut(e, '-') || eventMatchesShortcut(e, '_')) return 'captionSizeDecrease';
 
   return null;
 }
