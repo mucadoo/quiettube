@@ -147,6 +147,25 @@
       .list {
         max-height: 292px;
         overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: var(--switch-off) transparent;
+      }
+
+      .list::-webkit-scrollbar {
+        width: 6px;
+      }
+
+      .list::-webkit-scrollbar-track {
+        background: transparent;
+      }
+
+      .list::-webkit-scrollbar-thumb {
+        background: var(--switch-off);
+        border-radius: 999px;
+      }
+
+      .list::-webkit-scrollbar-thumb:hover {
+        background: var(--muted);
       }
 
       .list.paused {
@@ -196,6 +215,7 @@
         width: 30px;
         height: 17px;
         flex-shrink: 0;
+        cursor: pointer;
       }
 
       .switch input {
