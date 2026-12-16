@@ -1,14 +1,19 @@
 /**
- * When a custom feed chip is selected, YouTube often leaves the editor
- * (#selected-chip-content textarea + suggestion chips) expanded with no way
- * to collapse it without switching chips. Collapse in place; keep the feed.
+ * When a custom feed chip is selected, YouTube leaves the editor expanded and
+ * often re-opens it on scroll. Collapse in place, keep the feed, free the
+ * reserved chip-bar height, and re-apply if YouTube resurrects the panel.
  */
 
 const STYLE_ID = 'quiettube-custom-feed-style';
-const NOT_SHOWN = 'ytdFeedCustomizationFormViewModelNotShown';
+const COLLAPSED_CLASS = 'quiettube-custom-feed-collapsed';
 
 let active = false;
 let hideChips = false;
+/** User dismissed the editor for the current custom-feed selection. */
+let userCollapsed = false;
+let observer: MutationObserver | null = null;
+let applying = false;
+let attachTimer: number | null = null;
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -21,75 +26,44 @@ function getChipBar(): HTMLElement | null {
   return document.querySelector<HTMLElement>('ytd-feed-filter-chip-bar-renderer');
 }
 
+function getSelectedChipContent(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(
+    'ytd-feed-filter-chip-bar-renderer #selected-chip-content',
+  );
+}
+
 function getForm(): HTMLElement | null {
   return document.querySelector<HTMLElement>(
     '#selected-chip-content ytd-feed-customization-form-view-model, #selected-chip-content .ytdFeedCustomizationFormViewModelHost',
   );
 }
 
-function isEditorExpanded(): boolean {
-  const form = getForm();
-  if (!form) return false;
-  const expanded = form.querySelector<HTMLElement>(
+function hasCustomFeedEditor(): boolean {
+  return Boolean(getForm() || getSelectedChipContent()?.childElementCount);
+}
+
+function isEditorVisiblyExpanded(): boolean {
+  if (document.documentElement.classList.contains(COLLAPSED_CLASS)) return false;
+  const selected = getSelectedChipContent();
+  if (!selected) return false;
+  if (selected.getClientRects().length === 0) return false;
+  const expanded = selected.querySelector<HTMLElement>(
     '.ytdFeedCustomizationFormViewModelExpandedContent',
   );
-  if (!expanded) return false;
-  if (expanded.classList.contains(NOT_SHOWN)) return false;
-  return expanded.getClientRects().length > 0 || expanded.offsetParent !== null;
+  if (!expanded) return selected.getBoundingClientRect().height > 8;
+  if (expanded.classList.contains('ytdFeedCustomizationFormViewModelNotShown')) {
+    return false;
+  }
+  return expanded.getClientRects().length > 0;
 }
 
-function syncChipBarHeight(): void {
-  const bar = getChipBar();
-  if (!bar) return;
-
-  if (hideChips) {
-    bar.style.setProperty('--ytd-chips-bar-dynamic-height', '0px');
-    document.documentElement.style.setProperty('--ytd-chips-bar-dynamic-height', '0px');
-    return;
-  }
-
-  const selected = bar.querySelector<HTMLElement>('#selected-chip-content');
-  const chips = bar.querySelector<HTMLElement>('#chips-content');
-  const chipsH = chips?.getBoundingClientRect().height ?? 56;
-  const selectedH =
-    selected && getComputedStyle(selected).display !== 'none'
-      ? selected.getBoundingClientRect().height
-      : 0;
-  const height = Math.max(56, Math.round(chipsH + selectedH));
-  bar.style.setProperty('--ytd-chips-bar-dynamic-height', `${height}px`);
-  document.documentElement.style.setProperty('--ytd-chips-bar-dynamic-height', `${height}px`);
+function chipRowHeight(): number {
+  const chips = getChipBar()?.querySelector<HTMLElement>('#chips-content');
+  const h = chips?.getBoundingClientRect().height ?? 0;
+  return h > 0 ? Math.round(h) : 56;
 }
 
-/** Collapse expanded editor; keep the custom feed chip selected. */
-function collapseCustomFeedEditor(): boolean {
-  const form = getForm();
-  if (!form || !isEditorExpanded()) return false;
-
-  const expanded = form.querySelector<HTMLElement>(
-    '.ytdFeedCustomizationFormViewModelExpandedContent',
-  );
-  const collapsed = form.querySelector<HTMLElement>(
-    '.ytdFeedCustomizationFormViewModelCollapsedContent',
-  );
-
-  expanded?.classList.add(NOT_SHOWN);
-  if (collapsed) {
-    collapsed.classList.remove(NOT_SHOWN);
-    // Ensure collapsed prompt is visible so the user can reopen by clicking it.
-    collapsed.style.removeProperty('display');
-  }
-
-  // Blur the textarea so focus isn't trapped in a hidden field.
-  const activeEl = document.activeElement;
-  if (activeEl instanceof HTMLElement && form.contains(activeEl)) {
-    activeEl.blur();
-  }
-
-  requestAnimationFrame(syncChipBarHeight);
-  return true;
-}
-
-function ensureHideChipsStyle(): void {
+function ensureStyle(): void {
   let style = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
   if (!style) {
     style = document.createElement('style');
@@ -97,12 +71,8 @@ function ensureHideChipsStyle(): void {
     (document.head ?? document.documentElement).appendChild(style);
   }
 
-  if (!hideChips) {
-    style.textContent = '';
-    return;
-  }
-
-  style.textContent = `
+  if (hideChips) {
+    style.textContent = `
 #selected-chip-content,
 ytd-feed-customization-form-view-model,
 .ytdFeedCustomizationFormViewModelHost,
@@ -112,12 +82,161 @@ yt-chip-content-loader-view-model {
   max-height: 0 !important;
   overflow: hidden !important;
   pointer-events: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
 }
 ytd-feed-filter-chip-bar-renderer,
 #frosted-glass.with-chipbar {
   --ytd-chips-bar-dynamic-height: 0px !important;
 }
 `;
+    return;
+  }
+
+  style.textContent = `
+html.${COLLAPSED_CLASS} #selected-chip-content,
+html.${COLLAPSED_CLASS} ytd-feed-customization-form-view-model,
+html.${COLLAPSED_CLASS} .ytdFeedCustomizationFormViewModelHost,
+html.${COLLAPSED_CLASS} yt-chip-content-loader-view-model {
+  display: none !important;
+  height: 0 !important;
+  max-height: 0 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+}
+html.${COLLAPSED_CLASS} ytd-feed-filter-chip-bar-renderer,
+html.${COLLAPSED_CLASS} #frosted-glass.with-chipbar {
+  --ytd-chips-bar-dynamic-height: var(--quiettube-chips-bar-height, 56px) !important;
+}
+html.${COLLAPSED_CLASS} #frosted-glass.with-chipbar {
+  height: var(--quiettube-chips-bar-height, 56px) !important;
+}
+`;
+}
+
+function applyCollapsedLayout(): void {
+  if (applying) return;
+  applying = true;
+  try {
+    const root = document.documentElement;
+    const bar = getChipBar();
+    const height = `${chipRowHeight()}px`;
+
+    root.style.setProperty('--quiettube-chips-bar-height', height);
+
+    if (userCollapsed && !hideChips) {
+      root.classList.add(COLLAPSED_CLASS);
+      if (bar) {
+        bar.removeAttribute('has-selected-chip-content');
+        bar.style.setProperty('--ytd-chips-bar-dynamic-height', height);
+      }
+      root.style.setProperty('--ytd-chips-bar-dynamic-height', height);
+      const glass = document.querySelector<HTMLElement>('#frosted-glass.with-chipbar');
+      glass?.style.setProperty('--ytd-chips-bar-dynamic-height', height);
+
+      const activeEl = document.activeElement;
+      const selected = getSelectedChipContent();
+      if (activeEl instanceof HTMLElement && selected?.contains(activeEl)) {
+        activeEl.blur();
+      }
+    } else {
+      root.classList.remove(COLLAPSED_CLASS);
+      if (!hideChips && bar) {
+        bar.style.removeProperty('--ytd-chips-bar-dynamic-height');
+      }
+    }
+  } finally {
+    applying = false;
+  }
+}
+
+function collapseCustomFeedEditor(): boolean {
+  if (!hasCustomFeedEditor() && !isEditorVisiblyExpanded()) return false;
+  userCollapsed = true;
+  ensureStyle();
+  applyCollapsedLayout();
+  window.setTimeout(() => {
+    if (userCollapsed) applyCollapsedLayout();
+  }, 50);
+  window.setTimeout(() => {
+    if (userCollapsed) applyCollapsedLayout();
+  }, 250);
+  return true;
+}
+
+function expandCustomFeedEditor(): void {
+  userCollapsed = false;
+  applyCollapsedLayout();
+}
+
+function resetIfLeftCustomFeed(): void {
+  if (!userCollapsed) return;
+  // Custom feed editor still in DOM (even if hidden) → stay collapsed.
+  if (hasCustomFeedEditor()) {
+    applyCollapsedLayout();
+    return;
+  }
+  userCollapsed = false;
+  applyCollapsedLayout();
+}
+
+function observeChipBar(bar: HTMLElement): void {
+  if (!observer) {
+    observer = new MutationObserver(() => {
+      if (!active || applying) return;
+      if (userCollapsed) {
+        applyCollapsedLayout();
+        return;
+      }
+      resetIfLeftCustomFeed();
+    });
+  }
+  observer.disconnect();
+  // Avoid watching `style` (our writes would loop). childList + the open-state attr is enough.
+  observer.observe(bar, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ['has-selected-chip-content', 'class'],
+  });
+}
+
+function ensureObserver(): void {
+  const bar = getChipBar();
+  if (bar) {
+    observeChipBar(bar);
+    if (attachTimer !== null) {
+      window.clearInterval(attachTimer);
+      attachTimer = null;
+    }
+    return;
+  }
+  if (attachTimer !== null) return;
+  attachTimer = window.setInterval(() => {
+    if (!active) return;
+    const found = getChipBar();
+    if (found) {
+      observeChipBar(found);
+      if (attachTimer !== null) {
+        window.clearInterval(attachTimer);
+        attachTimer = null;
+      }
+      if (userCollapsed) applyCollapsedLayout();
+    }
+  }, 1000);
+}
+
+function stopObserver(): void {
+  observer?.disconnect();
+  observer = null;
+  if (attachTimer !== null) {
+    window.clearInterval(attachTimer);
+    attachTimer = null;
+  }
 }
 
 function onKeyDown(e: KeyboardEvent): void {
@@ -130,7 +249,7 @@ function onKeyDown(e: KeyboardEvent): void {
   );
 
   if (isEditableTarget(e.target) && !inEditor) return;
-  if (!isEditorExpanded()) return;
+  if (userCollapsed || !isEditorVisiblyExpanded()) return;
 
   if (collapseCustomFeedEditor()) {
     e.preventDefault();
@@ -139,12 +258,11 @@ function onKeyDown(e: KeyboardEvent): void {
 }
 
 function onDocumentClick(e: MouseEvent): void {
-  if (!active || hideChips || !isEditorExpanded()) return;
+  if (!active || hideChips) return;
 
   const target = e.target as HTMLElement | null;
   if (!target) return;
 
-  // Update / submit should collapse after YouTube applies the feed.
   const submit = target.closest(
     '.ytdFeedCustomizationFormViewModelSubmitButtonContainer button, button[aria-label="Update feed"]',
   );
@@ -153,24 +271,43 @@ function onDocumentClick(e: MouseEvent): void {
     return;
   }
 
-  // Clicking the already-selected custom feed chip collapses the editor.
   const chip = target.closest('yt-chip-cloud-chip-renderer');
-  if (chip?.hasAttribute('selected') || chip?.classList.contains('iron-selected')) {
-    const isCustomSelected = Boolean(getForm());
-    if (isCustomSelected && !target.closest('button[aria-label="More actions"]')) {
-      // Let the click land, then collapse if still expanded.
-      window.setTimeout(() => collapseCustomFeedEditor(), 0);
-      return;
+  if (chip) {
+    const selected =
+      chip.hasAttribute('selected') || chip.classList.contains('iron-selected');
+    const more = target.closest('button[aria-label="More actions"]');
+
+    if (selected && !more) {
+      if (userCollapsed) {
+        expandCustomFeedEditor();
+        return;
+      }
+      if (isEditorVisiblyExpanded() || hasCustomFeedEditor()) {
+        window.setTimeout(() => collapseCustomFeedEditor(), 0);
+        return;
+      }
     }
+
+    if (!selected) {
+      window.setTimeout(resetIfLeftCustomFeed, 150);
+    }
+    // Chip bar may be replaced on navigation — reattach observer.
+    window.setTimeout(ensureObserver, 300);
+    return;
   }
 
-  // Clicks inside the expanded editor keep it open (typing / suggestion chips).
+  if (userCollapsed) return;
+  if (!isEditorVisiblyExpanded()) return;
   if (target.closest('#selected-chip-content')) return;
 
-  // Clicking the rest of the home feed collapses without leaving the custom feed.
   if (target.closest('ytd-rich-grid-renderer #contents, ytd-browse #contents')) {
     collapseCustomFeedEditor();
   }
+}
+
+function onScroll(): void {
+  if (!active || !userCollapsed || applying) return;
+  applyCollapsedLayout();
 }
 
 export function configureCustomFeedEditor(config: {
@@ -178,10 +315,11 @@ export function configureCustomFeedEditor(config: {
   hideChips: boolean;
 }): void {
   hideChips = config.hideChips;
-  ensureHideChipsStyle();
+  ensureStyle();
 
   if (config.hideChips) {
-    syncChipBarHeight();
+    userCollapsed = false;
+    document.documentElement.classList.remove(COLLAPSED_CLASS);
   }
 
   if (config.enabled) {
@@ -189,11 +327,21 @@ export function configureCustomFeedEditor(config: {
       active = true;
       document.addEventListener('keydown', onKeyDown, true);
       document.addEventListener('click', onDocumentClick, true);
+      // Sticky chip bar re-layout on scroll is when YouTube restores the panel/height.
+      document.addEventListener('scroll', onScroll, true);
+      ensureObserver();
     }
+    if (userCollapsed) applyCollapsedLayout();
   } else if (active) {
     active = false;
+    userCollapsed = false;
+    document.documentElement.classList.remove(COLLAPSED_CLASS);
+    document.documentElement.style.removeProperty('--quiettube-chips-bar-height');
+    document.documentElement.style.removeProperty('--ytd-chips-bar-dynamic-height');
     document.removeEventListener('keydown', onKeyDown, true);
     document.removeEventListener('click', onDocumentClick, true);
+    document.removeEventListener('scroll', onScroll, true);
+    stopObserver();
     document.getElementById(STYLE_ID)?.remove();
   }
 }
