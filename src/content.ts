@@ -1,6 +1,6 @@
 import { loadSettings, type Feature, type Settings } from './shared';
 import { HIDE_SELECTORS, VISUAL_RULES } from './selectors';
-import { setSpeedControlEnabled } from './speedControl';
+import { configureSpeedControl } from './speedControl';
 
 const STYLE_ID = 'quiettube-style';
 
@@ -56,7 +56,11 @@ function applyCss(css: string): void {
 
 function applySettings(settings: Settings): void {
   applyCss(buildCss(settings));
-  setSpeedControlEnabled(settings.enabled && settings.speedControl);
+  configureSpeedControl({
+    enabled: settings.enabled && settings.speedControl,
+    defaultSpeed: settings.defaultSpeed,
+    lastSpeed: settings.lastSpeed,
+  });
 }
 
 async function init(): Promise<void> {

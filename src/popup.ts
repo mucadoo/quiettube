@@ -3,10 +3,8 @@ import {
   DEFAULT_SETTINGS,
   FEATURE_KEYS,
   FEATURES,
-  PRESETS,
   loadSettings,
   type Category,
-  type Feature,
   type Settings,
 } from './shared';
 
@@ -18,23 +16,15 @@ const listEl = document.getElementById('list') as HTMLElement;
 const tabsEl = document.getElementById('tabs') as HTMLElement;
 const searchEl = document.getElementById('search') as HTMLInputElement;
 const masterToggleEl = document.getElementById('master-toggle') as HTMLInputElement;
-const activeCountEl = document.getElementById('active-count') as HTMLElement;
-const statusTextEl = document.getElementById('status-text') as HTMLElement;
+const resetBtnEl = document.getElementById('reset-btn') as HTMLButtonElement;
 const itemsPerRowEl = document.getElementById('items-per-row') as HTMLSelectElement;
+const defaultSpeedEl = document.getElementById('default-speed') as HTMLSelectElement;
 
-function updateHeader(): void {
-  const activeCount =
-    FEATURE_KEYS.filter((k) => currentSettings[k]).length +
-    (currentSettings.itemsPerRow > 0 ? 1 : 0);
-
-  activeCountEl.textContent = `${activeCount} on`;
+function syncState(): void {
   masterToggleEl.checked = currentSettings.enabled;
   listEl.classList.toggle('paused', !currentSettings.enabled);
-  statusTextEl.textContent = currentSettings.enabled
-    ? activeCount > 0
-      ? 'Active on YouTube'
-      : 'No filters enabled'
-    : 'Paused';
+  itemsPerRowEl.value = String(currentSettings.itemsPerRow);
+  defaultSpeedEl.value = String(currentSettings.defaultSpeed);
 }
 
 function renderTabs(): void {
@@ -83,17 +73,17 @@ function renderList(): void {
   for (const key of matching) {
     const meta = FEATURES[key];
     const row = document.createElement('label');
-    row.className = 'item';
+    row.className = 'row';
 
     const text = document.createElement('div');
-    text.className = 'item-text';
+    text.className = 'row-text';
 
     const label = document.createElement('span');
-    label.className = 'item-label';
+    label.className = 'row-label';
     label.textContent = meta.label;
 
     const desc = document.createElement('span');
-    desc.className = 'item-desc';
+    desc.className = 'row-desc';
     desc.textContent = meta.description;
 
     text.append(label, desc);
@@ -107,40 +97,41 @@ function renderList(): void {
     input.addEventListener('change', () => {
       currentSettings[key] = input.checked;
       void chrome.storage.sync.set({ [key]: input.checked });
-      updateHeader();
     });
 
-    const slider = document.createElement('span');
-    slider.className = 'slider';
+    const track = document.createElement('span');
+    track.className = 'track';
 
-    sw.append(input, slider);
+    sw.append(input, track);
     row.append(text, sw);
     listEl.append(row);
   }
 }
 
-async function applySettings(next: Settings): Promise<void> {
-  currentSettings = next;
-  await chrome.storage.sync.set(next);
-  itemsPerRowEl.value = String(currentSettings.itemsPerRow);
-  updateHeader();
-  renderList();
-}
-
 async function init(): Promise<void> {
   currentSettings = await loadSettings();
-  itemsPerRowEl.value = String(currentSettings.itemsPerRow);
 
   masterToggleEl.addEventListener('change', () => {
     currentSettings.enabled = masterToggleEl.checked;
     void chrome.storage.sync.set({ enabled: currentSettings.enabled });
-    updateHeader();
+    listEl.classList.toggle('paused', !currentSettings.enabled);
+  });
+
+  resetBtnEl.addEventListener('click', () => {
+    currentSettings = { ...DEFAULT_SETTINGS };
+    void chrome.storage.sync.set(currentSettings);
+    syncState();
+    renderList();
+  });
+
+  defaultSpeedEl.addEventListener('change', () => {
+    currentSettings.defaultSpeed = Number(defaultSpeedEl.value);
+    void chrome.storage.sync.set({ defaultSpeed: currentSettings.defaultSpeed });
   });
 
   itemsPerRowEl.addEventListener('change', () => {
     currentSettings.itemsPerRow = Number(itemsPerRowEl.value);
     void chrome.storage.sync.set({ itemsPerRow: currentSettings.itemsPerRow });
-    updateHeader();
   });
 
   searchEl.addEventListener('input', () => {
@@ -148,18 +139,7 @@ async function init(): Promise<void> {
     renderList();
   });
 
-  document.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const name = btn.dataset.preset!;
-      if (name === 'reset') {
-        void applySettings({ ...DEFAULT_SETTINGS });
-      } else if (PRESETS[name]) {
-        void applySettings({ ...DEFAULT_SETTINGS, ...PRESETS[name] });
-      }
-    });
-  });
-
-  updateHeader();
+  syncState();
   renderTabs();
   renderList();
 }

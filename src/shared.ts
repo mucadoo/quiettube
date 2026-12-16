@@ -120,6 +120,10 @@ export type Settings = Record<Feature, boolean> & {
   enabled: boolean;
   /** 0 = YouTube default, 1..8 = fixed items per row */
   itemsPerRow: number;
+  /** 0 = remember last selected speed, >0 = fixed default playback speed */
+  defaultSpeed: number;
+  /** Last playback speed selected in the player */
+  lastSpeed: number;
 };
 
 export const FEATURE_KEYS = Object.keys(FEATURES) as Feature[];
@@ -145,6 +149,8 @@ export const DEFAULT_SETTINGS: Settings = {
   blurThumbnails: false,
   grayscaleThumbnails: false,
   itemsPerRow: 0,
+  defaultSpeed: 0,
+  lastSpeed: 1,
 };
 
 export const PRESETS: Record<string, Partial<Settings>> = {

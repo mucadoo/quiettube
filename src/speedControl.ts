@@ -6,13 +6,21 @@ const MAX_SPEED = 4;
 
 const SPEED_TITLE_RE = /playback\s*speed|velocidade|velocidad|vitesse|wiedergabegeschwindigkeit/i;
 
+export interface SpeedConfig {
+  enabled: boolean;
+  defaultSpeed: number; // 0 = remember lastSpeed, >0 = fixed default
+  lastSpeed: number;
+}
+
 let active = false;
-let preferredSpeed: number | null = null;
+let currentDefaultSpeed = 0;
+let preferredSpeed = 1;
 let boundVideo: HTMLVideoElement | null = null;
 let rootPanel: HTMLElement | null = null;
 let savedMenuWidth = '';
 let savedMenuHeight = '';
 let closeTimer: number | null = null;
+let saveTimer: number | null = null;
 
 function getVideo(): HTMLVideoElement | null {
   return document.querySelector<HTMLVideoElement>('video.html5-main-video, video');
@@ -36,6 +44,14 @@ function formatPill(speed: number): string {
 
 function sliderPercent(speed: number): number {
   return ((speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED)) * 100;
+}
+
+function persistLastSpeed(speed: number): void {
+  if (saveTimer !== null) window.clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(() => {
+    saveTimer = null;
+    void chrome.storage.sync.set({ lastSpeed: speed });
+  }, 150);
 }
 
 function ensureStyle(): void {
@@ -179,8 +195,6 @@ function isSpeedMenuItem(item: HTMLElement): boolean {
 function updateRootMenuReadout(): void {
   const video = getVideo();
   const rate = video ? video.playbackRate : preferredSpeed;
-  if (rate === null) return;
-
   const nextText = formatReadout(rate);
   const items = document.querySelectorAll<HTMLElement>(
     '.ytp-settings-menu .ytp-menuitem[aria-haspopup="true"]',
@@ -219,7 +233,7 @@ function syncPanelUI(rate: number): void {
   });
 }
 
-function applySpeed(speed: number): void {
+function applySpeed(speed: number, save = true): void {
   const clamped = clampSpeed(speed);
   preferredSpeed = clamped;
   const video = getVideo();
@@ -228,6 +242,7 @@ function applySpeed(speed: number): void {
   }
   syncPanelUI(clamped);
   updateRootMenuReadout();
+  if (save) persistLastSpeed(clamped);
 }
 
 function cleanupImmediately(): void {
@@ -294,13 +309,12 @@ function openSpeedPanel(settingsMenu: HTMLElement, titleText: string): void {
   savedMenuHeight = settingsMenu.style.height;
 
   const video = getVideo();
-  const currentRate = clampSpeed(video ? video.playbackRate : (preferredSpeed ?? 1));
+  const currentRate = clampSpeed(video ? video.playbackRate : preferredSpeed);
 
   const panel = document.createElement('div');
   panel.id = PANEL_ID;
   panel.className = 'ytp-panel';
 
-  // Native YouTube panel header
   const header = document.createElement('div');
   header.className = 'ytp-panel-header';
 
@@ -320,7 +334,6 @@ function openSpeedPanel(settingsMenu: HTMLElement, titleText: string): void {
 
   header.append(backBtn, titleEl);
 
-  // New YouTube Playback Speed layout: centered readout, - [slider] +, rounded preset pills
   const body = document.createElement('div');
   body.className = 'qt-body';
 
@@ -338,7 +351,7 @@ function openSpeedPanel(settingsMenu: HTMLElement, titleText: string): void {
   decBtn.title = 'Decrease by 0.05x';
   decBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    const cur = getVideo()?.playbackRate ?? preferredSpeed ?? 1;
+    const cur = getVideo()?.playbackRate ?? preferredSpeed;
     applySpeed(cur - 0.05);
   });
 
@@ -363,7 +376,7 @@ function openSpeedPanel(settingsMenu: HTMLElement, titleText: string): void {
   incBtn.title = 'Increase by 0.05x';
   incBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    const cur = getVideo()?.playbackRate ?? preferredSpeed ?? 1;
+    const cur = getVideo()?.playbackRate ?? preferredSpeed;
     applySpeed(cur + 0.05);
   });
 
@@ -407,9 +420,10 @@ function openSpeedPanel(settingsMenu: HTMLElement, titleText: string): void {
 
 function onLoadedMetadata(): void {
   const video = getVideo();
-  if (!video || preferredSpeed === null) return;
-  if (Math.abs(video.playbackRate - preferredSpeed) > 0.001) {
-    video.playbackRate = preferredSpeed;
+  if (!video) return;
+  const target = currentDefaultSpeed > 0 ? currentDefaultSpeed : preferredSpeed;
+  if (Math.abs(video.playbackRate - target) > 0.001) {
+    video.playbackRate = target;
   }
   updateRootMenuReadout();
 }
@@ -423,7 +437,7 @@ function bindVideo(): void {
   boundVideo = video;
   if (boundVideo) {
     boundVideo.addEventListener('loadedmetadata', onLoadedMetadata);
-    if (preferredSpeed !== null && Math.abs(boundVideo.playbackRate - preferredSpeed) > 0.001) {
+    if (Math.abs(boundVideo.playbackRate - preferredSpeed) > 0.001) {
       boundVideo.playbackRate = preferredSpeed;
     }
   }
@@ -463,16 +477,30 @@ function onNavigate(): void {
   bindVideo();
 }
 
-export function setSpeedControlEnabled(enabled: boolean): void {
-  if (active === enabled) return;
-  active = enabled;
+export function configureSpeedControl(config: SpeedConfig): void {
+  const prevDefault = currentDefaultSpeed;
+  currentDefaultSpeed = config.defaultSpeed;
+  const targetSpeed = clampSpeed(config.defaultSpeed > 0 ? config.defaultSpeed : config.lastSpeed);
 
-  if (active) {
+  if (config.enabled) {
+    const wasActive = active;
+    active = true;
     ensureStyle();
-    bindVideo();
-    window.addEventListener('yt-navigate-finish', onNavigate);
-    document.addEventListener('click', onDocumentClick, true);
-  } else {
+
+    if (!wasActive) {
+      preferredSpeed = targetSpeed;
+      bindVideo();
+      window.addEventListener('yt-navigate-finish', onNavigate);
+      document.addEventListener('click', onDocumentClick, true);
+      applySpeed(targetSpeed, false);
+    } else if (prevDefault !== config.defaultSpeed && config.defaultSpeed > 0) {
+      // User explicitly changed Default speed in the popup -> apply immediately
+      applySpeed(config.defaultSpeed, false);
+    } else {
+      preferredSpeed = targetSpeed;
+    }
+  } else if (active) {
+    active = false;
     window.removeEventListener('yt-navigate-finish', onNavigate);
     document.removeEventListener('click', onDocumentClick, true);
     cleanupImmediately();
@@ -481,6 +509,5 @@ export function setSpeedControlEnabled(enabled: boolean): void {
       boundVideo.removeEventListener('loadedmetadata', onLoadedMetadata);
       boundVideo = null;
     }
-    preferredSpeed = null;
   }
 }
