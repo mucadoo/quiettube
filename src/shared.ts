@@ -124,6 +124,10 @@ export type Settings = Record<Feature, boolean> & {
   defaultSpeed: number;
   /** Last playback speed selected in the player */
   lastSpeed: number;
+  /** Keyboard chord that decreases playback speed (e.g. "Shift+,") */
+  speedDecreaseShortcut: string;
+  /** Keyboard chord that increases playback speed (e.g. "Shift+.") */
+  speedIncreaseShortcut: string;
 };
 
 export const FEATURE_KEYS = Object.keys(FEATURES) as Feature[];
@@ -151,7 +155,40 @@ export const DEFAULT_SETTINGS: Settings = {
   itemsPerRow: 0,
   defaultSpeed: 0,
   lastSpeed: 1,
+  speedDecreaseShortcut: 'Shift+,',
+  speedIncreaseShortcut: 'Shift+.',
 };
+
+/** Serialize a KeyboardEvent into a stable chord string for storage / matching. */
+export function serializeShortcut(e: KeyboardEvent): string | null {
+  if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return null;
+
+  const parts: string[] = [];
+  if (e.ctrlKey) parts.push('Ctrl');
+  if (e.altKey) parts.push('Alt');
+  if (e.metaKey) parts.push('Meta');
+  if (e.shiftKey) parts.push('Shift');
+
+  // Prefer punctuation characters for the classic YouTube chords
+  if (e.key === '<' || e.key === ',') parts.push(',');
+  else if (e.key === '>' || e.key === '.') parts.push('.');
+  else if (e.key.length === 1) parts.push(e.key.toUpperCase());
+  else parts.push(e.code);
+
+  return parts.join('+');
+}
+
+export function eventMatchesShortcut(e: KeyboardEvent, chord: string): boolean {
+  const serialized = serializeShortcut(e);
+  return serialized !== null && serialized === chord;
+}
+
+export function formatShortcutLabel(chord: string): string {
+  return chord
+    .replace(/^Shift\+,$/, 'Shift + ,')
+    .replace(/^Shift\+\.$/, 'Shift + .')
+    .replace(/\+/g, ' + ');
+}
 
 export const PRESETS: Record<string, Partial<Settings>> = {
   clean: {

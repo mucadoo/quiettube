@@ -289,6 +289,28 @@
         border-color: var(--focus);
       }
 
+      .shortcut-btn {
+        min-width: 92px;
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 5px;
+        padding: 3px 8px;
+        font-size: 11.5px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        cursor: pointer;
+        text-align: center;
+      }
+
+      .shortcut-btn:hover {
+        border-color: var(--focus);
+      }
+
+      .shortcut-btn.listening {
+        border-color: var(--focus);
+        color: var(--muted);
+      }
+
       .empty {
         text-align: center;
         color: var(--muted);
@@ -337,6 +359,14 @@
           <option value="4">4x</option>
         </select>
       </label>
+      <div class="pref-row">
+        <span class="pref-label">Slower shortcut</span>
+        <button type="button" id="decrease-shortcut" class="shortcut-btn" title="Click, then press a key">Shift + ,</button>
+      </div>
+      <div class="pref-row">
+        <span class="pref-label">Faster shortcut</span>
+        <button type="button" id="increase-shortcut" class="shortcut-btn" title="Click, then press a key">Shift + .</button>
+      </div>
       <label class="pref-row">
         <span class="pref-label">Feed items per row</span>
         <select id="items-per-row" class="select">

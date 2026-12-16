@@ -67,6 +67,8 @@ function applySettings(settings: Settings): void {
     enabled: settings.enabled && settings.speedControl,
     defaultSpeed: settings.defaultSpeed,
     lastSpeed: settings.lastSpeed,
+    decreaseShortcut: settings.speedDecreaseShortcut,
+    increaseShortcut: settings.speedIncreaseShortcut,
   });
 }
 

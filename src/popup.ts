@@ -3,7 +3,9 @@ import {
   DEFAULT_SETTINGS,
   FEATURE_KEYS,
   FEATURES,
+  formatShortcutLabel,
   loadSettings,
+  serializeShortcut,
   type Category,
   type Settings,
 } from './shared';
@@ -11,6 +13,7 @@ import {
 let currentSettings: Settings = { ...DEFAULT_SETTINGS };
 let activeCategory: 'all' | Category = 'all';
 let searchQuery = '';
+let listeningFor: 'decrease' | 'increase' | null = null;
 
 const listEl = document.getElementById('list') as HTMLElement;
 const tabsEl = document.getElementById('tabs') as HTMLElement;
@@ -19,12 +22,31 @@ const masterToggleEl = document.getElementById('master-toggle') as HTMLInputElem
 const resetBtnEl = document.getElementById('reset-btn') as HTMLButtonElement;
 const itemsPerRowEl = document.getElementById('items-per-row') as HTMLSelectElement;
 const defaultSpeedEl = document.getElementById('default-speed') as HTMLSelectElement;
+const decreaseShortcutEl = document.getElementById('decrease-shortcut') as HTMLButtonElement;
+const increaseShortcutEl = document.getElementById('increase-shortcut') as HTMLButtonElement;
 
 function syncState(): void {
   masterToggleEl.checked = currentSettings.enabled;
   listEl.classList.toggle('paused', !currentSettings.enabled);
   itemsPerRowEl.value = String(currentSettings.itemsPerRow);
   defaultSpeedEl.value = String(currentSettings.defaultSpeed);
+  decreaseShortcutEl.textContent = formatShortcutLabel(currentSettings.speedDecreaseShortcut);
+  increaseShortcutEl.textContent = formatShortcutLabel(currentSettings.speedIncreaseShortcut);
+  decreaseShortcutEl.classList.toggle('listening', listeningFor === 'decrease');
+  increaseShortcutEl.classList.toggle('listening', listeningFor === 'increase');
+}
+
+function stopListening(): void {
+  listeningFor = null;
+  syncState();
+}
+
+function startListening(which: 'decrease' | 'increase'): void {
+  listeningFor = which;
+  if (which === 'decrease') decreaseShortcutEl.textContent = 'Press a key…';
+  else increaseShortcutEl.textContent = 'Press a key…';
+  decreaseShortcutEl.classList.toggle('listening', which === 'decrease');
+  increaseShortcutEl.classList.toggle('listening', which === 'increase');
 }
 
 function renderTabs(): void {
@@ -119,6 +141,7 @@ async function init(): Promise<void> {
 
   resetBtnEl.addEventListener('click', () => {
     currentSettings = { ...DEFAULT_SETTINGS };
+    listeningFor = null;
     void chrome.storage.sync.set(currentSettings);
     syncState();
     renderList();
@@ -133,6 +156,36 @@ async function init(): Promise<void> {
     currentSettings.itemsPerRow = Number(itemsPerRowEl.value);
     void chrome.storage.sync.set({ itemsPerRow: currentSettings.itemsPerRow });
   });
+
+  decreaseShortcutEl.addEventListener('click', () => startListening('decrease'));
+  increaseShortcutEl.addEventListener('click', () => startListening('increase'));
+
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (!listeningFor) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (e.key === 'Escape') {
+        stopListening();
+        return;
+      }
+
+      const chord = serializeShortcut(e);
+      if (!chord) return;
+
+      if (listeningFor === 'decrease') {
+        currentSettings.speedDecreaseShortcut = chord;
+        void chrome.storage.sync.set({ speedDecreaseShortcut: chord });
+      } else {
+        currentSettings.speedIncreaseShortcut = chord;
+        void chrome.storage.sync.set({ speedIncreaseShortcut: chord });
+      }
+      stopListening();
+    },
+    true,
+  );
 
   searchEl.addEventListener('input', () => {
     searchQuery = searchEl.value;

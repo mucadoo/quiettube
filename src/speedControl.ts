@@ -1,5 +1,8 @@
+import { eventMatchesShortcut } from './shared';
+
 const PANEL_ID = 'quiettube-speed-panel';
 const STYLE_ID = 'quiettube-speed-menu-style';
+const BEZEL_ID = 'quiettube-speed-bezel';
 const PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 const MIN_SPEED = 0.25;
 const MAX_SPEED = 4;
@@ -10,17 +13,22 @@ export interface SpeedConfig {
   enabled: boolean;
   defaultSpeed: number; // 0 = remember lastSpeed, >0 = fixed default
   lastSpeed: number;
+  decreaseShortcut: string;
+  increaseShortcut: string;
 }
 
 let active = false;
 let currentDefaultSpeed = 0;
 let preferredSpeed = 1;
+let decreaseShortcut = 'Shift+,';
+let increaseShortcut = 'Shift+.';
 let boundVideo: HTMLVideoElement | null = null;
 let rootPanel: HTMLElement | null = null;
 let savedMenuWidth = '';
 let savedMenuHeight = '';
 let closeTimer: number | null = null;
 let saveTimer: number | null = null;
+let bezelTimer: number | null = null;
 
 function getVideo(): HTMLVideoElement | null {
   return document.querySelector<HTMLVideoElement>('video.html5-main-video, video');
@@ -181,8 +189,63 @@ function ensureStyle(): void {
   color: #0f0f0f;
   font-weight: 600;
 }
+#${BEZEL_ID} {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 70;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+#${BEZEL_ID}.qt-show {
+  opacity: 1;
+}
+#${BEZEL_ID} .qt-bezel-chip {
+  min-width: 72px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-family: "YouTube Sans", Roboto, Arial, sans-serif;
+  font-size: 18px;
+  font-weight: 600;
+  text-align: center;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+}
 `;
   (document.head ?? document.documentElement).appendChild(style);
+}
+
+function showSpeedBezel(speed: number): void {
+  ensureStyle();
+  const player =
+    document.querySelector<HTMLElement>('.html5-video-player') ??
+    document.querySelector<HTMLElement>('#movie_player');
+  if (!player) return;
+
+  let bezel = document.getElementById(BEZEL_ID) as HTMLElement | null;
+  if (!bezel) {
+    bezel = document.createElement('div');
+    bezel.id = BEZEL_ID;
+    const chip = document.createElement('div');
+    chip.className = 'qt-bezel-chip';
+    bezel.append(chip);
+    player.append(bezel);
+  }
+
+  const chip = bezel.querySelector<HTMLElement>('.qt-bezel-chip');
+  if (chip) chip.textContent = formatSliderLabel(speed);
+
+  bezel.classList.add('qt-show');
+  if (bezelTimer !== null) window.clearTimeout(bezelTimer);
+  bezelTimer = window.setTimeout(() => {
+    bezelTimer = null;
+    bezel?.classList.remove('qt-show');
+  }, 700);
 }
 
 function isSpeedMenuItem(item: HTMLElement): boolean {
@@ -475,14 +538,14 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 /**
- * YouTube's native Shift+, / Shift+. shortcuts hard-cap at 2x.
- * Intercept them so QuietTube can keep stepping through the unlocked 0.25x–4x range.
+ * Intercept configured speed shortcuts so QuietTube can step through the unlocked
+ * 0.25x–4x range (YouTube's native Shift+, / Shift+. hard-cap at 2x).
  */
 function onKeyDown(e: KeyboardEvent): void {
-  if (!active || e.ctrlKey || e.metaKey || e.altKey || isEditableTarget(e.target)) return;
+  if (!active || isEditableTarget(e.target) || e.repeat) return;
 
-  const decrease = e.key === '<' || (e.key === ',' && e.shiftKey) || (e.code === 'Comma' && e.shiftKey);
-  const increase = e.key === '>' || (e.key === '.' && e.shiftKey) || (e.code === 'Period' && e.shiftKey);
+  const decrease = eventMatchesShortcut(e, decreaseShortcut);
+  const increase = eventMatchesShortcut(e, increaseShortcut);
   if (!decrease && !increase) return;
 
   e.preventDefault();
@@ -491,7 +554,9 @@ function onKeyDown(e: KeyboardEvent): void {
 
   bindVideo();
   const cur = getVideo()?.playbackRate ?? preferredSpeed;
-  applySpeed(cur + (increase ? 0.25 : -0.25));
+  const next = clampSpeed(cur + (increase ? 0.25 : -0.25));
+  applySpeed(next);
+  showSpeedBezel(next);
 }
 
 function onDocumentClick(e: MouseEvent): void {
@@ -531,6 +596,8 @@ function onNavigate(): void {
 export function configureSpeedControl(config: SpeedConfig): void {
   const prevDefault = currentDefaultSpeed;
   currentDefaultSpeed = config.defaultSpeed;
+  decreaseShortcut = config.decreaseShortcut || 'Shift+,';
+  increaseShortcut = config.increaseShortcut || 'Shift+.';
   const targetSpeed = clampSpeed(config.defaultSpeed > 0 ? config.defaultSpeed : config.lastSpeed);
 
   if (config.enabled) {
@@ -557,7 +624,12 @@ export function configureSpeedControl(config: SpeedConfig): void {
     document.removeEventListener('click', onDocumentClick, true);
     document.removeEventListener('keydown', onKeyDown, true);
     cleanupImmediately();
+    document.getElementById(BEZEL_ID)?.remove();
     document.getElementById(STYLE_ID)?.remove();
+    if (bezelTimer !== null) {
+      window.clearTimeout(bezelTimer);
+      bezelTimer = null;
+    }
     if (boundVideo) {
       boundVideo.removeEventListener('loadedmetadata', onLoadedMetadata);
       boundVideo.removeEventListener('ratechange', onRateChange);
