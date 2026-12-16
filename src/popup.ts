@@ -193,11 +193,21 @@ function renderFeatures(): void {
     return;
   }
 
+  // Keep items-per-row with Feed options (first), not dumped at the end of the list.
+  let insertedItemsPerRow = false;
   for (const key of matching) {
+    if (
+      showItemsPerRow &&
+      !insertedItemsPerRow &&
+      (activeCategory === 'feed' || FEATURES[key].category === 'feed')
+    ) {
+      appendItemsPerRowRow();
+      insertedItemsPerRow = true;
+    }
     appendFeatureToggle(key);
   }
 
-  if (showItemsPerRow) {
+  if (showItemsPerRow && !insertedItemsPerRow) {
     appendItemsPerRowRow();
   }
 }
