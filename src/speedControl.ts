@@ -418,14 +418,35 @@ function openSpeedPanel(settingsMenu: HTMLElement, titleText: string): void {
   });
 }
 
+function currentTargetSpeed(): number {
+  return currentDefaultSpeed > 0 ? currentDefaultSpeed : preferredSpeed;
+}
+
 function onLoadedMetadata(): void {
-  const video = getVideo();
+  const video = boundVideo;
   if (!video) return;
-  const target = currentDefaultSpeed > 0 ? currentDefaultSpeed : preferredSpeed;
+  const target = currentTargetSpeed();
   if (Math.abs(video.playbackRate - target) > 0.001) {
     video.playbackRate = target;
   }
   updateRootMenuReadout();
+}
+
+// Tracks speed changes made outside QuietTube's UI (YouTube's < / > shortcuts or the native player).
+function onRateChange(): void {
+  const video = boundVideo;
+  // Ignore resets during source loading (browsers reset the rate to 1 on load)
+  if (!video || video.readyState < HTMLMediaElement.HAVE_METADATA) return;
+  // A fixed default speed is not "last selected", so only track in "Remember last" mode
+  if (currentDefaultSpeed > 0) return;
+
+  const rate = clampSpeed(video.playbackRate);
+  if (Math.abs(rate - preferredSpeed) < 0.001) return;
+
+  preferredSpeed = rate;
+  syncPanelUI(rate);
+  updateRootMenuReadout();
+  persistLastSpeed(rate);
 }
 
 function bindVideo(): void {
@@ -433,12 +454,15 @@ function bindVideo(): void {
   if (boundVideo === video) return;
   if (boundVideo) {
     boundVideo.removeEventListener('loadedmetadata', onLoadedMetadata);
+    boundVideo.removeEventListener('ratechange', onRateChange);
   }
   boundVideo = video;
   if (boundVideo) {
     boundVideo.addEventListener('loadedmetadata', onLoadedMetadata);
-    if (Math.abs(boundVideo.playbackRate - preferredSpeed) > 0.001) {
-      boundVideo.playbackRate = preferredSpeed;
+    boundVideo.addEventListener('ratechange', onRateChange);
+    const target = currentTargetSpeed();
+    if (Math.abs(boundVideo.playbackRate - target) > 0.001) {
+      boundVideo.playbackRate = target;
     }
   }
 }
@@ -507,6 +531,7 @@ export function configureSpeedControl(config: SpeedConfig): void {
     document.getElementById(STYLE_ID)?.remove();
     if (boundVideo) {
       boundVideo.removeEventListener('loadedmetadata', onLoadedMetadata);
+      boundVideo.removeEventListener('ratechange', onRateChange);
       boundVideo = null;
     }
   }
