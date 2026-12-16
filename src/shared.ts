@@ -7,7 +7,10 @@ export const FEATURES = {
 } as const;
 
 export type Feature = keyof typeof FEATURES;
-export type Settings = Record<Feature, boolean>;
+export type Settings = Record<Feature, boolean> & {
+  /** 0 = YouTube default, 1..8 = fixed items per row */
+  itemsPerRow: number;
+};
 
 export const DEFAULT_SETTINGS: Settings = {
   home: true,
@@ -15,6 +18,7 @@ export const DEFAULT_SETTINGS: Settings = {
   comments: true,
   shorts: true,
   endscreen: true,
+  itemsPerRow: 0,
 };
 
 export async function loadSettings(): Promise<Settings> {

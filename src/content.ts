@@ -1,15 +1,27 @@
-import { loadSettings, type Settings } from './shared';
+import { loadSettings, type Feature, type Settings } from './shared';
 import { SELECTORS } from './selectors';
 
 const STYLE_ID = 'quiettube-style';
 
 function buildCss(settings: Settings): string {
-  const selectors = (Object.keys(SELECTORS) as (keyof Settings)[])
+  const rules: string[] = [];
+
+  const selectors = (Object.keys(SELECTORS) as Feature[])
     .filter((feature) => settings[feature])
     .flatMap((feature) => SELECTORS[feature]);
 
-  if (selectors.length === 0) return '';
-  return `${selectors.join(',\n')} {\n  display: none !important;\n}`;
+  if (selectors.length > 0) {
+    rules.push(`${selectors.join(',\n')} {\n  display: none !important;\n}`);
+  }
+
+  if (settings.itemsPerRow > 0) {
+    const count = Math.min(8, Math.max(1, Math.floor(settings.itemsPerRow)));
+    rules.push(
+      `ytd-rich-grid-renderer {\n  --ytd-rich-grid-items-per-row: ${count} !important;\n}`,
+    );
+  }
+
+  return rules.join('\n\n');
 }
 
 function applyCss(css: string): void {
