@@ -47,16 +47,17 @@ export const HIDE_SELECTORS: Partial<Record<Feature, string[]>> = {
   comments: ['ytd-watch-flexy #comments'],
   liveChat: ['ytd-live-chat-frame', '#chat-container', '#chat'],
   endscreen: [
-    // Creator end cards over the last seconds of a video
+    // Creator end cards / info teasers over the last seconds of a video
     '.ytp-ce-element',
     '.ytp-cards-teaser',
-    // Recommendation wall / suggested videos after the video ends
+  ],
+  endRecommendations: [
+    // Suggested-video wall after the video ends (and fullscreen "More videos")
     '.ytp-endscreen-content',
     '.html5-endscreen',
     '.ytp-videowall-still',
     '.ytp-modern-videowall-still',
     '.ytp-suggestion-set',
-    // Fullscreen "More videos" suggestion grid
     '.ytp-fullscreen-grid',
   ],
   merch: [

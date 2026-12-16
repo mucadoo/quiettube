@@ -43,7 +43,8 @@ YouTube is engineered to keep you scrolling—endless home feeds, sidebar rabbit
 | **Hide sidebar** | Removes "Up next" and related videos on watch pages | Off |
 | **Hide comments** | Hides the entire comments section below videos | Off |
 | **Hide live chat** | Hides live chat and chat replay panels | Off |
-| **Hide end screens & cards** | Hides in-player end cards and the recommendation wall when a video ends | Off |
+| **Hide end screens & cards** | Removes creator end-screen cards and info teasers over the video | Off |
+| **Hide end recommendations** | Hides the suggested-video wall inside the player when a video ends | Off |
 | **Hide merch & offers** | Hides creator merch, tickets, and product shelves | Off |
 | **Hide description** | Hides the video description box below the player | Off |
 | **Unlock playback speeds** | Unlocks `0.25x`–`4x` directly inside YouTube's native Playback speed menu (no Premium lock) | Off |
@@ -148,8 +149,8 @@ export const SELECTORS: Record<Feature, string[]> = {
     'ytd-guide-entry-renderer:has(a[href="/shorts"])',
     'ytd-mini-guide-entry-renderer[aria-label="Shorts"]',
   ],
-  endscreen: [
-    '.ytp-ce-element',
+  endscreen: ['.ytp-ce-element', '.ytp-cards-teaser'],
+  endRecommendations: [
     '.ytp-endscreen-content',
     '.html5-endscreen',
     '.ytp-suggestion-set',

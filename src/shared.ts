@@ -66,7 +66,12 @@ export const FEATURES = {
   },
   endscreen: {
     label: 'Hide end screens & cards',
-    description: 'Hide in-player end cards and the recommendation wall when a video ends',
+    description: 'Remove creator end-screen cards and info teasers over the video',
+    category: 'watch',
+  },
+  endRecommendations: {
+    label: 'Hide end recommendations',
+    description: 'Hide the suggested-video wall inside the player when a video ends',
     category: 'watch',
   },
   merch: {
@@ -232,6 +237,7 @@ export const DEFAULT_SETTINGS: Settings = {
   comments: false,
   liveChat: false,
   endscreen: false,
+  endRecommendations: false,
   merch: false,
   description: false,
   speedControl: false,
@@ -297,6 +303,7 @@ export const PRESETS: Record<string, Partial<Settings>> = {
     sponsored: true,
     featuredShelves: true,
     endscreen: true,
+    endRecommendations: true,
     merch: true,
   },
   focus: {
@@ -309,6 +316,7 @@ export const PRESETS: Record<string, Partial<Settings>> = {
     comments: true,
     liveChat: true,
     endscreen: true,
+    endRecommendations: true,
     merch: true,
     notifications: true,
   },
