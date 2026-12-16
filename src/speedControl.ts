@@ -9,7 +9,6 @@ const SPEED_TITLE_RE = /playback\s*speed|velocidade|velocidad|vitesse|wiedergabe
 let active = false;
 let preferredSpeed: number | null = null;
 let waitingForSpeedPanel = false;
-let observer: MutationObserver | null = null;
 let boundVideo: HTMLVideoElement | null = null;
 
 function getVideo(): HTMLVideoElement | null {
@@ -124,7 +123,6 @@ function ensureStyle(): void {
 function isSpeedMenuItem(item: HTMLElement): boolean {
   const label = item.querySelector('.ytp-menuitem-label')?.textContent?.trim() ?? '';
   if (SPEED_TITLE_RE.test(label)) return true;
-  // Fallback: YouTube speedometer icon path signature
   const pathD = item.querySelector('.ytp-menuitem-icon svg path')?.getAttribute('d') ?? '';
   return pathD.includes('7.08 6.25') || pathD.includes('12 1c1.44');
 }
@@ -138,7 +136,6 @@ function isSpeedSubPanel(panel: HTMLElement): boolean {
 
   if (waitingForSpeedPanel) return true;
 
-  // Content heuristic: panel contains typical playback speed labels (e.g. 0.5, 1.5, 2, 3)
   const text = panel.querySelector('.ytp-panel-menu')?.textContent ?? '';
   const hasLow = /\b0[.,]5\b|\b0[.,]25\b/.test(text);
   const hasMid = /\b1[.,]25\b|\b1[.,]5\b/.test(text);
@@ -151,13 +148,16 @@ function updateRootMenuReadout(): void {
   const rate = video ? video.playbackRate : preferredSpeed;
   if (rate === null) return;
 
+  const nextText = formatReadout(rate);
   const items = document.querySelectorAll<HTMLElement>(
     '.ytp-settings-menu .ytp-menuitem[aria-haspopup="true"]',
   );
   for (const item of items) {
     if (isSpeedMenuItem(item)) {
       const content = item.querySelector<HTMLElement>('.ytp-menuitem-content');
-      if (content) content.textContent = formatReadout(rate);
+      if (content && content.textContent !== nextText) {
+        content.textContent = nextText;
+      }
     }
   }
 }
@@ -177,15 +177,19 @@ function syncPanelUI(rate: number): void {
   const container = document.getElementById(PANEL_ID);
   if (!container) return;
 
+  const nextText = formatReadout(rate);
   const valEl = container.querySelector<HTMLElement>('.qt-value');
-  if (valEl) valEl.textContent = formatReadout(rate);
+  if (valEl && valEl.textContent !== nextText) valEl.textContent = nextText;
 
   const slider = container.querySelector<HTMLInputElement>('.qt-slider');
-  if (slider) slider.value = String(rate);
+  if (slider && slider.value !== String(rate)) slider.value = String(rate);
 
   container.querySelectorAll<HTMLButtonElement>('.qt-chip').forEach((btn) => {
     const val = Number(btn.dataset.speed);
-    btn.setAttribute('aria-checked', String(Math.abs(val - rate) < 0.01));
+    const checked = String(Math.abs(val - rate) < 0.01);
+    if (btn.getAttribute('aria-checked') !== checked) {
+      btn.setAttribute('aria-checked', checked);
+    }
   });
 }
 
@@ -197,9 +201,10 @@ function mountSpeedPanel(panel: HTMLElement): void {
   const video = getVideo();
   const currentRate = clampSpeed(video ? video.playbackRate : (preferredSpeed ?? 1));
 
-  // Hide YouTube's "Custom" button in the header since our slider is already built in
   const headerOptions = panel.querySelector<HTMLElement>('.ytp-panel-options');
-  if (headerOptions) headerOptions.style.display = 'none';
+  if (headerOptions && headerOptions.style.display !== 'none') {
+    headerOptions.style.display = 'none';
+  }
 
   if (menu.querySelector(`#${PANEL_ID}`)) {
     syncPanelUI(currentRate);
@@ -211,7 +216,6 @@ function mountSpeedPanel(panel: HTMLElement): void {
   const container = document.createElement('div');
   container.id = PANEL_ID;
 
-  // Top bar: current speed + fine −/+ steppers
   const top = document.createElement('div');
   top.className = 'qt-top';
 
@@ -247,7 +251,6 @@ function mountSpeedPanel(panel: HTMLElement): void {
   steppers.append(decBtn, incBtn);
   top.append(valueEl, steppers);
 
-  // Smooth range slider (0.25x to 4x, unlocked)
   const slider = document.createElement('input');
   slider.type = 'range';
   slider.className = 'qt-slider';
@@ -261,7 +264,6 @@ function mountSpeedPanel(panel: HTMLElement): void {
   });
   slider.addEventListener('click', (e) => e.stopPropagation());
 
-  // Preset speed grid (0.25x through 4x, zero Premium locks)
   const grid = document.createElement('div');
   grid.className = 'qt-grid';
 
@@ -322,6 +324,12 @@ function scan(): void {
   }
 }
 
+function scheduleScan(): void {
+  requestAnimationFrame(() => scan());
+  setTimeout(() => scan(), 60);
+  setTimeout(() => scan(), 180);
+}
+
 function onDocumentClick(e: MouseEvent): void {
   const target = e.target as HTMLElement | null;
   if (!target) return;
@@ -329,9 +337,7 @@ function onDocumentClick(e: MouseEvent): void {
   const menuItem = target.closest<HTMLElement>('.ytp-settings-menu .ytp-menuitem');
   if (menuItem && isSpeedMenuItem(menuItem)) {
     waitingForSpeedPanel = true;
-    requestAnimationFrame(() => scan());
-    setTimeout(() => scan(), 50);
-    setTimeout(() => scan(), 150);
+    scheduleScan();
     return;
   }
 
@@ -341,23 +347,23 @@ function onDocumentClick(e: MouseEvent): void {
   }
 }
 
+function onNavigate(): void {
+  waitingForSpeedPanel = false;
+  bindVideo();
+  updateRootMenuReadout();
+}
+
 export function setSpeedControlEnabled(enabled: boolean): void {
   if (active === enabled) return;
   active = enabled;
 
   if (active) {
     ensureStyle();
-    scan();
-    if (!observer) {
-      observer = new MutationObserver(() => scan());
-      observer.observe(document.documentElement, { childList: true, subtree: true });
-    }
-    window.addEventListener('yt-navigate-finish', scan);
+    bindVideo();
+    window.addEventListener('yt-navigate-finish', onNavigate);
     document.addEventListener('click', onDocumentClick, true);
   } else {
-    observer?.disconnect();
-    observer = null;
-    window.removeEventListener('yt-navigate-finish', scan);
+    window.removeEventListener('yt-navigate-finish', onNavigate);
     document.removeEventListener('click', onDocumentClick, true);
     document.getElementById(PANEL_ID)?.remove();
     document.getElementById(STYLE_ID)?.remove();
