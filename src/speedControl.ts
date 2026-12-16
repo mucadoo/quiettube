@@ -31,8 +31,9 @@ function ensureStyle(): void {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
-.ytp-settings-menu .ytp-popup-content {
+.ytp-settings-menu:has(#${PANEL_ID}) .ytp-popup-content {
   position: relative;
+  height: 100%;
   overflow: hidden;
 }
 .qt-slide-panel {
