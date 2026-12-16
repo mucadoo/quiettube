@@ -16,4 +16,12 @@ export const SELECTORS: Record<Feature, string[]> = {
     'ytd-mini-guide-entry-renderer[aria-label="Shorts"]',
   ],
   endscreen: ['.ytp-endscreen-content', '.ytp-ce-element', '.ytp-cards-teaser'],
+  premium: [
+    'ytd-banner-promo-renderer',
+    'ytd-statement-banner-renderer',
+    'ytd-mealbar-promo-renderer',
+    'yt-mealbar-promo-renderer',
+    'tp-yt-paper-dialog:has(ytd-mealbar-promo-renderer, yt-mealbar-promo-renderer)',
+    'ytd-guide-entry-renderer:has(a[href="/premium"])',
+  ],
 };

@@ -4,6 +4,7 @@ export const FEATURES = {
   comments: 'Hide comments',
   shorts: 'Hide Shorts',
   endscreen: 'Hide end screens and related cards',
+  premium: 'Hide YouTube Premium banners',
 } as const;
 
 export type Feature = keyof typeof FEATURES;
@@ -18,6 +19,7 @@ export const DEFAULT_SETTINGS: Settings = {
   comments: true,
   shorts: true,
   endscreen: true,
+  premium: true,
   itemsPerRow: 0,
 };
 

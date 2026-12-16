@@ -39,6 +39,7 @@ YouTube is engineered to keep you scrolling—endless home feeds, sidebar rabbit
 | **Hide comments** | Hides the entire comments section below videos | On |
 | **Hide Shorts** | Strips Shorts shelves and Shorts navigation links from the sidebar | On |
 | **Hide end screens** | Removes end-screen video cards and teaser overlays on the player | On |
+| **Hide Premium banners** | Removes YouTube Premium promo banners, popups, and sidebar upsells | On |
 | **Items per row** | Controls how many videos appear per row on grid feeds (`Default`, or `1`–`8`) | `Default` |
 
 ---
