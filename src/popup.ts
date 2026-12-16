@@ -27,10 +27,8 @@ const tabsEl = document.getElementById('tabs') as HTMLElement;
 const searchEl = document.getElementById('search') as HTMLInputElement;
 const masterToggleEl = document.getElementById('master-toggle') as HTMLInputElement;
 const resetBtnEl = document.getElementById('reset-btn') as HTMLButtonElement;
-const itemsPerRowEl = document.getElementById('items-per-row') as HTMLSelectElement;
 const defaultSpeedEl = document.getElementById('default-speed') as HTMLSelectElement;
 const featuresToolbarEl = document.getElementById('features-toolbar') as HTMLElement;
-const featuresPrefsEl = document.getElementById('features-prefs') as HTMLElement;
 const shortcutsPrefsEl = document.getElementById('shortcuts-prefs') as HTMLElement;
 const shortcutsHintEl = document.getElementById('shortcuts-hint') as HTMLElement;
 const modeBarEl = document.getElementById('mode-bar') as HTMLElement;
@@ -38,7 +36,6 @@ const modeBarEl = document.getElementById('mode-bar') as HTMLElement;
 function syncChrome(): void {
   masterToggleEl.checked = currentSettings.enabled;
   listEl.classList.toggle('paused', !currentSettings.enabled && mode === 'features');
-  itemsPerRowEl.value = String(currentSettings.itemsPerRow);
   defaultSpeedEl.value = String(currentSettings.defaultSpeed);
 
   modeBarEl.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
@@ -46,7 +43,6 @@ function syncChrome(): void {
   });
 
   featuresToolbarEl.classList.toggle('hidden', mode !== 'features');
-  featuresPrefsEl.classList.toggle('hidden', mode !== 'features');
   shortcutsPrefsEl.classList.toggle('hidden', mode !== 'shortcuts');
   shortcutsHintEl.classList.toggle('hidden', mode !== 'shortcuts');
 }
@@ -81,6 +77,100 @@ function renderTabs(): void {
   }
 }
 
+function appendFeatureToggle(key: (typeof FEATURE_KEYS)[number]): void {
+  const meta = FEATURES[key];
+  const row = document.createElement('label');
+  row.className = 'row';
+
+  const text = document.createElement('div');
+  text.className = 'row-text';
+
+  const label = document.createElement('span');
+  label.className = 'row-label';
+  label.textContent = meta.label;
+
+  const desc = document.createElement('span');
+  desc.className = 'row-desc';
+  desc.textContent = meta.description;
+
+  text.append(label, desc);
+
+  const sw = document.createElement('span');
+  sw.className = 'switch';
+
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.checked = currentSettings[key];
+  input.addEventListener('change', () => {
+    currentSettings[key] = input.checked;
+    void chrome.storage.sync.set({ [key]: input.checked });
+  });
+
+  const track = document.createElement('span');
+  track.className = 'track';
+
+  sw.append(input, track);
+  row.append(text, sw);
+  listEl.append(row);
+}
+
+function appendItemsPerRowRow(): void {
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.style.cursor = 'default';
+
+  const text = document.createElement('div');
+  text.className = 'row-text';
+
+  const label = document.createElement('span');
+  label.className = 'row-label';
+  label.textContent = 'Feed items per row';
+
+  const desc = document.createElement('span');
+  desc.className = 'row-desc';
+  desc.textContent = 'How many videos appear per row on grid feeds';
+
+  text.append(label, desc);
+
+  const select = document.createElement('select');
+  select.className = 'select';
+  for (const [value, textLabel] of [
+    [0, 'Default'],
+    [1, '1'],
+    [2, '2'],
+    [3, '3'],
+    [4, '4'],
+    [5, '5'],
+    [6, '6'],
+    [7, '7'],
+    [8, '8'],
+  ] as const) {
+    const opt = document.createElement('option');
+    opt.value = String(value);
+    opt.textContent = textLabel;
+    if (currentSettings.itemsPerRow === value) opt.selected = true;
+    select.append(opt);
+  }
+
+  select.addEventListener('change', () => {
+    currentSettings.itemsPerRow = Number(select.value);
+    void chrome.storage.sync.set({ itemsPerRow: currentSettings.itemsPerRow });
+  });
+
+  row.append(text, select);
+  listEl.append(row);
+}
+
+function shouldShowItemsPerRow(query: string): boolean {
+  if (activeCategory !== 'all' && activeCategory !== 'feed') return false;
+  if (!query) return true;
+  return (
+    'feed items per row'.includes(query) ||
+    'items per row'.includes(query) ||
+    'grid'.includes(query)
+  );
+}
+
 function renderFeatures(): void {
   const query = searchQuery.trim().toLowerCase();
   const matching = FEATURE_KEYS.filter((key) => {
@@ -93,7 +183,9 @@ function renderFeatures(): void {
     );
   });
 
-  if (matching.length === 0) {
+  const showItemsPerRow = shouldShowItemsPerRow(query);
+
+  if (matching.length === 0 && !showItemsPerRow) {
     const empty = document.createElement('div');
     empty.className = 'empty';
     empty.textContent = 'No matching options.';
@@ -102,40 +194,11 @@ function renderFeatures(): void {
   }
 
   for (const key of matching) {
-    const meta = FEATURES[key];
-    const row = document.createElement('label');
-    row.className = 'row';
+    appendFeatureToggle(key);
+  }
 
-    const text = document.createElement('div');
-    text.className = 'row-text';
-
-    const label = document.createElement('span');
-    label.className = 'row-label';
-    label.textContent = meta.label;
-
-    const desc = document.createElement('span');
-    desc.className = 'row-desc';
-    desc.textContent = meta.description;
-
-    text.append(label, desc);
-
-    const sw = document.createElement('span');
-    sw.className = 'switch';
-
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.checked = currentSettings[key];
-    input.addEventListener('change', () => {
-      currentSettings[key] = input.checked;
-      void chrome.storage.sync.set({ [key]: input.checked });
-    });
-
-    const track = document.createElement('span');
-    track.className = 'track';
-
-    sw.append(input, track);
-    row.append(text, sw);
-    listEl.append(row);
+  if (showItemsPerRow) {
+    appendItemsPerRowRow();
   }
 }
 
@@ -213,11 +276,6 @@ async function init(): Promise<void> {
   defaultSpeedEl.addEventListener('change', () => {
     currentSettings.defaultSpeed = Number(defaultSpeedEl.value);
     void chrome.storage.sync.set({ defaultSpeed: currentSettings.defaultSpeed });
-  });
-
-  itemsPerRowEl.addEventListener('change', () => {
-    currentSettings.itemsPerRow = Number(itemsPerRowEl.value);
-    void chrome.storage.sync.set({ itemsPerRow: currentSettings.itemsPerRow });
   });
 
   window.addEventListener(
