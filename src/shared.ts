@@ -66,7 +66,7 @@ export const FEATURES = {
   },
   endscreen: {
     label: 'Hide end screens & cards',
-    description: 'Remove end-screen video cards and info teasers',
+    description: 'Hide in-player end cards and the recommendation wall when a video ends',
     category: 'watch',
   },
   merch: {
