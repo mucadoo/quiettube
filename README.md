@@ -45,7 +45,7 @@ YouTube is engineered to keep you scrolling—endless home feeds, sidebar rabbit
 | **Hide end screens** | Removes end-screen video cards and info teasers | Off |
 | **Hide merch & offers** | Hides creator merch, tickets, and product shelves | Off |
 | **Hide description** | Hides the video description box below the player | Off |
-| **Player speed control** | Adds native-style `−` / `1x` / `+` speed controls inside YouTube's player bar (click to reset, scroll to fine-tune) | Off |
+| **Unlock playback speeds** | Unlocks `0.25x`–`4x` directly inside YouTube's native Playback speed menu (no Premium lock) | Off |
 | **Hide notifications bell** | Removes the notification icon from the top bar | Off |
 | **Hide Create button** | Removes the Create (+) button from the top bar | Off |
 | **Hide voice search** | Removes the microphone button next to search | Off |

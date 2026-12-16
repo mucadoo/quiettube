@@ -73,8 +73,8 @@ export const FEATURES = {
     category: 'watch',
   },
   speedControl: {
-    label: 'Player speed control',
-    description: 'Add inline − / 1x / + speed controls inside the player',
+    label: 'Unlock playback speeds',
+    description: 'Unlock 0.25x–4x inside YouTube’s native Playback speed menu',
     category: 'watch',
   },
 
