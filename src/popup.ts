@@ -3,17 +3,24 @@ import {
   DEFAULT_SETTINGS,
   FEATURE_KEYS,
   FEATURES,
+  SHORTCUT_ACTIONS,
+  SHORTCUT_ACTION_KEYS,
   formatShortcutLabel,
   loadSettings,
   serializeShortcut,
   type Category,
   type Settings,
+  type ShortcutAction,
+  type ShortcutSettingsKey,
 } from './shared';
 
+type Mode = 'features' | 'shortcuts';
+
 let currentSettings: Settings = { ...DEFAULT_SETTINGS };
+let mode: Mode = 'features';
 let activeCategory: 'all' | Category = 'all';
 let searchQuery = '';
-let listeningFor: 'decrease' | 'increase' | null = null;
+let listeningFor: ShortcutAction | null = null;
 
 const listEl = document.getElementById('list') as HTMLElement;
 const tabsEl = document.getElementById('tabs') as HTMLElement;
@@ -22,31 +29,36 @@ const masterToggleEl = document.getElementById('master-toggle') as HTMLInputElem
 const resetBtnEl = document.getElementById('reset-btn') as HTMLButtonElement;
 const itemsPerRowEl = document.getElementById('items-per-row') as HTMLSelectElement;
 const defaultSpeedEl = document.getElementById('default-speed') as HTMLSelectElement;
-const decreaseShortcutEl = document.getElementById('decrease-shortcut') as HTMLButtonElement;
-const increaseShortcutEl = document.getElementById('increase-shortcut') as HTMLButtonElement;
+const featuresToolbarEl = document.getElementById('features-toolbar') as HTMLElement;
+const featuresPrefsEl = document.getElementById('features-prefs') as HTMLElement;
+const shortcutsPrefsEl = document.getElementById('shortcuts-prefs') as HTMLElement;
+const shortcutsHintEl = document.getElementById('shortcuts-hint') as HTMLElement;
+const modeBarEl = document.getElementById('mode-bar') as HTMLElement;
 
-function syncState(): void {
+function syncChrome(): void {
   masterToggleEl.checked = currentSettings.enabled;
-  listEl.classList.toggle('paused', !currentSettings.enabled);
+  listEl.classList.toggle('paused', !currentSettings.enabled && mode === 'features');
   itemsPerRowEl.value = String(currentSettings.itemsPerRow);
   defaultSpeedEl.value = String(currentSettings.defaultSpeed);
-  decreaseShortcutEl.textContent = formatShortcutLabel(currentSettings.speedDecreaseShortcut);
-  increaseShortcutEl.textContent = formatShortcutLabel(currentSettings.speedIncreaseShortcut);
-  decreaseShortcutEl.classList.toggle('listening', listeningFor === 'decrease');
-  increaseShortcutEl.classList.toggle('listening', listeningFor === 'increase');
+
+  modeBarEl.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.mode === mode);
+  });
+
+  featuresToolbarEl.classList.toggle('hidden', mode !== 'features');
+  featuresPrefsEl.classList.toggle('hidden', mode !== 'features');
+  shortcutsPrefsEl.classList.toggle('hidden', mode !== 'shortcuts');
+  shortcutsHintEl.classList.toggle('hidden', mode !== 'shortcuts');
 }
 
 function stopListening(): void {
   listeningFor = null;
-  syncState();
+  render();
 }
 
-function startListening(which: 'decrease' | 'increase'): void {
-  listeningFor = which;
-  if (which === 'decrease') decreaseShortcutEl.textContent = 'Press a key…';
-  else increaseShortcutEl.textContent = 'Press a key…';
-  decreaseShortcutEl.classList.toggle('listening', which === 'decrease');
-  increaseShortcutEl.classList.toggle('listening', which === 'increase');
+function startListening(action: ShortcutAction): void {
+  listeningFor = action;
+  render();
 }
 
 function renderTabs(): void {
@@ -63,17 +75,14 @@ function renderTabs(): void {
     btn.textContent = label;
     btn.addEventListener('click', () => {
       activeCategory = id;
-      renderTabs();
-      renderList();
+      render();
     });
     tabsEl.append(btn);
   }
 }
 
-function renderList(): void {
-  listEl.innerHTML = '';
+function renderFeatures(): void {
   const query = searchQuery.trim().toLowerCase();
-
   const matching = FEATURE_KEYS.filter((key) => {
     const meta = FEATURES[key];
     if (activeCategory !== 'all' && meta.category !== activeCategory) return false;
@@ -130,21 +139,75 @@ function renderList(): void {
   }
 }
 
+function renderShortcuts(): void {
+  for (const action of SHORTCUT_ACTION_KEYS) {
+    const meta = SHORTCUT_ACTIONS[action];
+    const settingsKey = meta.settingsKey as ShortcutSettingsKey;
+    const chord = currentSettings[settingsKey];
+
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.style.cursor = 'default';
+
+    const text = document.createElement('div');
+    text.className = 'row-text';
+
+    const label = document.createElement('span');
+    label.className = 'row-label';
+    label.textContent = meta.label;
+
+    const desc = document.createElement('span');
+    desc.className = 'row-desc';
+    desc.textContent = meta.description;
+
+    text.append(label, desc);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `shortcut-btn${listeningFor === action ? ' listening' : ''}`;
+    btn.textContent = listeningFor === action ? 'Press a key…' : formatShortcutLabel(chord);
+    btn.title = 'Click, then press a key combination';
+    btn.addEventListener('click', () => startListening(action));
+
+    row.append(text, btn);
+    listEl.append(row);
+  }
+}
+
+function render(): void {
+  syncChrome();
+  listEl.innerHTML = '';
+
+  if (mode === 'features') {
+    renderTabs();
+    renderFeatures();
+  } else {
+    renderShortcuts();
+  }
+}
+
 async function init(): Promise<void> {
   currentSettings = await loadSettings();
+
+  modeBarEl.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      mode = (btn.dataset.mode as Mode) ?? 'features';
+      listeningFor = null;
+      render();
+    });
+  });
 
   masterToggleEl.addEventListener('change', () => {
     currentSettings.enabled = masterToggleEl.checked;
     void chrome.storage.sync.set({ enabled: currentSettings.enabled });
-    listEl.classList.toggle('paused', !currentSettings.enabled);
+    listEl.classList.toggle('paused', !currentSettings.enabled && mode === 'features');
   });
 
   resetBtnEl.addEventListener('click', () => {
     currentSettings = { ...DEFAULT_SETTINGS };
     listeningFor = null;
     void chrome.storage.sync.set(currentSettings);
-    syncState();
-    renderList();
+    render();
   });
 
   defaultSpeedEl.addEventListener('change', () => {
@@ -156,9 +219,6 @@ async function init(): Promise<void> {
     currentSettings.itemsPerRow = Number(itemsPerRowEl.value);
     void chrome.storage.sync.set({ itemsPerRow: currentSettings.itemsPerRow });
   });
-
-  decreaseShortcutEl.addEventListener('click', () => startListening('decrease'));
-  increaseShortcutEl.addEventListener('click', () => startListening('increase'));
 
   window.addEventListener(
     'keydown',
@@ -175,13 +235,9 @@ async function init(): Promise<void> {
       const chord = serializeShortcut(e);
       if (!chord) return;
 
-      if (listeningFor === 'decrease') {
-        currentSettings.speedDecreaseShortcut = chord;
-        void chrome.storage.sync.set({ speedDecreaseShortcut: chord });
-      } else {
-        currentSettings.speedIncreaseShortcut = chord;
-        void chrome.storage.sync.set({ speedIncreaseShortcut: chord });
-      }
+      const settingsKey = SHORTCUT_ACTIONS[listeningFor].settingsKey as ShortcutSettingsKey;
+      currentSettings[settingsKey] = chord;
+      void chrome.storage.sync.set({ [settingsKey]: chord });
       stopListening();
     },
     true,
@@ -189,12 +245,10 @@ async function init(): Promise<void> {
 
   searchEl.addEventListener('input', () => {
     searchQuery = searchEl.value;
-    renderList();
+    render();
   });
 
-  syncState();
-  renderTabs();
-  renderList();
+  render();
 }
 
 void init();

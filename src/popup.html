@@ -94,9 +94,43 @@
         text-decoration: underline;
       }
 
+      .mode-bar {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+        padding: 8px 14px;
+        border-bottom: 1px solid var(--border);
+        background: var(--bg-subtle);
+      }
+
+      .mode-btn {
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        padding: 6px 8px;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .mode-btn:hover {
+        color: var(--text);
+      }
+
+      .mode-btn.active {
+        background: var(--bg);
+        border-color: var(--border);
+        color: var(--text);
+      }
+
       .toolbar {
         padding: 8px 14px 0;
         border-bottom: 1px solid var(--border);
+      }
+
+      .toolbar.hidden {
+        display: none;
       }
 
       .search {
@@ -145,7 +179,7 @@
       }
 
       .list {
-        max-height: 292px;
+        max-height: 340px;
         overflow-y: auto;
         scrollbar-width: thin;
         scrollbar-color: var(--switch-off) transparent;
@@ -256,9 +290,10 @@
         border-top: 1px solid var(--border);
         background: var(--bg-subtle);
         padding: 8px 14px;
-        display: flex;
-        flex-direction: column;
-        gap: 7px;
+      }
+
+      .prefs.hidden {
+        display: none;
       }
 
       .pref-row {
@@ -290,16 +325,17 @@
       }
 
       .shortcut-btn {
-        min-width: 92px;
+        min-width: 96px;
         background: var(--bg);
         color: var(--text);
         border: 1px solid var(--border);
         border-radius: 5px;
-        padding: 3px 8px;
+        padding: 4px 8px;
         font-size: 11.5px;
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         cursor: pointer;
         text-align: center;
+        flex-shrink: 0;
       }
 
       .shortcut-btn:hover {
@@ -309,6 +345,16 @@
       .shortcut-btn.listening {
         border-color: var(--focus);
         color: var(--muted);
+      }
+
+      .hint {
+        padding: 10px 14px 0;
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .hint.hidden {
+        display: none;
       }
 
       .empty {
@@ -334,14 +380,40 @@
       </div>
     </header>
 
-    <div class="toolbar">
+    <nav class="mode-bar" id="mode-bar">
+      <button type="button" class="mode-btn active" data-mode="features">Features</button>
+      <button type="button" class="mode-btn" data-mode="shortcuts">Shortcuts</button>
+    </nav>
+
+    <div class="toolbar" id="features-toolbar">
       <input type="search" id="search" class="search" placeholder="Search options" />
       <nav class="tabs" id="tabs"></nav>
     </div>
 
+    <p class="hint hidden" id="shortcuts-hint">
+      Click a key, then press a combination. Esc cancels. Speed shortcuts need Unlock playback speeds.
+    </p>
+
     <main class="list" id="list"></main>
 
-    <section class="prefs">
+    <section class="prefs" id="features-prefs">
+      <label class="pref-row">
+        <span class="pref-label">Feed items per row</span>
+        <select id="items-per-row" class="select">
+          <option value="0">Default</option>
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+          <option value="6">6</option>
+          <option value="7">7</option>
+          <option value="8">8</option>
+        </select>
+      </label>
+    </section>
+
+    <section class="prefs hidden" id="shortcuts-prefs">
       <label class="pref-row">
         <span class="pref-label">Default speed</span>
         <select id="default-speed" class="select">
@@ -357,28 +429,6 @@
           <option value="3">3x</option>
           <option value="3.5">3.5x</option>
           <option value="4">4x</option>
-        </select>
-      </label>
-      <div class="pref-row">
-        <span class="pref-label">Slower shortcut</span>
-        <button type="button" id="decrease-shortcut" class="shortcut-btn" title="Click, then press a key">Shift + ,</button>
-      </div>
-      <div class="pref-row">
-        <span class="pref-label">Faster shortcut</span>
-        <button type="button" id="increase-shortcut" class="shortcut-btn" title="Click, then press a key">Shift + .</button>
-      </div>
-      <label class="pref-row">
-        <span class="pref-label">Feed items per row</span>
-        <select id="items-per-row" class="select">
-          <option value="0">Default</option>
-          <option value="1">1</option>
-          <option value="2">2</option>
-          <option value="3">3</option>
-          <option value="4">4</option>
-          <option value="5">5</option>
-          <option value="6">6</option>
-          <option value="7">7</option>
-          <option value="8">8</option>
         </select>
       </label>
     </section>

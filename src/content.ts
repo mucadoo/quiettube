@@ -1,6 +1,7 @@
 import { loadSettings, type Feature, type Settings } from './shared';
 import { HIDE_SELECTORS, VISUAL_RULES } from './selectors';
 import { configureSpeedControl } from './speedControl';
+import { configurePlayerShortcuts } from './shortcuts';
 
 const STYLE_ID = 'quiettube-style';
 
@@ -67,8 +68,21 @@ function applySettings(settings: Settings): void {
     enabled: settings.enabled && settings.speedControl,
     defaultSpeed: settings.defaultSpeed,
     lastSpeed: settings.lastSpeed,
-    decreaseShortcut: settings.speedDecreaseShortcut,
-    increaseShortcut: settings.speedIncreaseShortcut,
+  });
+  configurePlayerShortcuts({
+    enabled: settings.enabled,
+    chords: {
+      speedDecreaseShortcut: settings.speedDecreaseShortcut,
+      speedIncreaseShortcut: settings.speedIncreaseShortcut,
+      captionsShortcut: settings.captionsShortcut,
+      nextVideoShortcut: settings.nextVideoShortcut,
+      previousVideoShortcut: settings.previousVideoShortcut,
+      seekBackwardShortcut: settings.seekBackwardShortcut,
+      seekForwardShortcut: settings.seekForwardShortcut,
+      muteShortcut: settings.muteShortcut,
+      theaterShortcut: settings.theaterShortcut,
+      fullscreenShortcut: settings.fullscreenShortcut,
+    },
   });
 }
 

@@ -1,5 +1,3 @@
-import { eventMatchesShortcut } from './shared';
-
 const PANEL_ID = 'quiettube-speed-panel';
 const STYLE_ID = 'quiettube-speed-menu-style';
 const BEZEL_ID = 'quiettube-speed-bezel';
@@ -13,15 +11,11 @@ export interface SpeedConfig {
   enabled: boolean;
   defaultSpeed: number; // 0 = remember lastSpeed, >0 = fixed default
   lastSpeed: number;
-  decreaseShortcut: string;
-  increaseShortcut: string;
 }
 
 let active = false;
 let currentDefaultSpeed = 0;
 let preferredSpeed = 1;
-let decreaseShortcut = 'Shift+,';
-let increaseShortcut = 'Shift+.';
 let boundVideo: HTMLVideoElement | null = null;
 let rootPanel: HTMLElement | null = null;
 let savedMenuWidth = '';
@@ -530,31 +524,16 @@ function bindVideo(): void {
   }
 }
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+export function isSpeedControlActive(): boolean {
+  return active;
 }
 
-/**
- * Intercept configured speed shortcuts so QuietTube can step through the unlocked
- * 0.25x–4x range (YouTube's native Shift+, / Shift+. hard-cap at 2x).
- */
-function onKeyDown(e: KeyboardEvent): void {
-  if (!active || isEditableTarget(e.target) || e.repeat) return;
-
-  const decrease = eventMatchesShortcut(e, decreaseShortcut);
-  const increase = eventMatchesShortcut(e, increaseShortcut);
-  if (!decrease && !increase) return;
-
-  e.preventDefault();
-  e.stopPropagation();
-  e.stopImmediatePropagation();
-
+/** Called by the shared shortcuts module when a speed chord is pressed. */
+export function handleSpeedShortcut(delta: number): void {
+  if (!active) return;
   bindVideo();
   const cur = getVideo()?.playbackRate ?? preferredSpeed;
-  const next = clampSpeed(cur + (increase ? 0.25 : -0.25));
+  const next = clampSpeed(cur + delta);
   applySpeed(next);
   showSpeedBezel(next);
 }
@@ -596,8 +575,6 @@ function onNavigate(): void {
 export function configureSpeedControl(config: SpeedConfig): void {
   const prevDefault = currentDefaultSpeed;
   currentDefaultSpeed = config.defaultSpeed;
-  decreaseShortcut = config.decreaseShortcut || 'Shift+,';
-  increaseShortcut = config.increaseShortcut || 'Shift+.';
   const targetSpeed = clampSpeed(config.defaultSpeed > 0 ? config.defaultSpeed : config.lastSpeed);
 
   if (config.enabled) {
@@ -610,10 +587,8 @@ export function configureSpeedControl(config: SpeedConfig): void {
       bindVideo();
       window.addEventListener('yt-navigate-finish', onNavigate);
       document.addEventListener('click', onDocumentClick, true);
-      document.addEventListener('keydown', onKeyDown, true);
       applySpeed(targetSpeed, false);
     } else if (prevDefault !== config.defaultSpeed && config.defaultSpeed > 0) {
-      // User explicitly changed Default speed in the popup -> apply immediately
       applySpeed(config.defaultSpeed, false);
     } else {
       preferredSpeed = targetSpeed;
@@ -622,7 +597,6 @@ export function configureSpeedControl(config: SpeedConfig): void {
     active = false;
     window.removeEventListener('yt-navigate-finish', onNavigate);
     document.removeEventListener('click', onDocumentClick, true);
-    document.removeEventListener('keydown', onKeyDown, true);
     cleanupImmediately();
     document.getElementById(BEZEL_ID)?.remove();
     document.getElementById(STYLE_ID)?.remove();

@@ -14,7 +14,6 @@ export const CATEGORIES: Record<Category, string> = {
 };
 
 export const FEATURES = {
-  // Feed & Home
   home: {
     label: 'Hide home feed',
     description: 'Clear algorithmic recommendations on the homepage',
@@ -40,8 +39,6 @@ export const FEATURES = {
     description: 'Remove promoted video cards and ad slots in feeds',
     category: 'feed',
   },
-
-  // Watch Page
   sidebar: {
     label: 'Hide sidebar recommendations',
     description: 'Remove "Up next" and related videos on watch pages',
@@ -77,8 +74,6 @@ export const FEATURES = {
     description: 'Unlock 0.25x–4x inside YouTube’s native Playback speed menu',
     category: 'watch',
   },
-
-  // Navigation & Chrome
   notifications: {
     label: 'Hide notifications bell',
     description: 'Remove the notification icon from the top bar',
@@ -99,8 +94,6 @@ export const FEATURES = {
     description: 'Remove Explore and More from YouTube sidebar sections',
     category: 'nav',
   },
-
-  // Visual & Focus
   blurThumbnails: {
     label: 'Blur thumbnails',
     description: 'Softly blur video thumbnails until you hover',
@@ -115,22 +108,92 @@ export const FEATURES = {
 
 export type Feature = keyof typeof FEATURES;
 
+/** Remappable player actions (mostly YouTube’s multi-key chords + captions). */
+export const SHORTCUT_ACTIONS = {
+  speedDecrease: {
+    label: 'Slower',
+    description: 'Decrease playback speed by 0.25x',
+    defaultChord: 'Shift+,',
+    settingsKey: 'speedDecreaseShortcut',
+  },
+  speedIncrease: {
+    label: 'Faster',
+    description: 'Increase playback speed by 0.25x',
+    defaultChord: 'Shift+.',
+    settingsKey: 'speedIncreaseShortcut',
+  },
+  captions: {
+    label: 'Captions / subtitles',
+    description: 'Toggle captions on the current video',
+    defaultChord: 'C',
+    settingsKey: 'captionsShortcut',
+  },
+  nextVideo: {
+    label: 'Next video',
+    description: 'Jump to the next video in the queue / playlist',
+    defaultChord: 'Shift+N',
+    settingsKey: 'nextVideoShortcut',
+  },
+  previousVideo: {
+    label: 'Previous video',
+    description: 'Jump to the previous video in the queue / playlist',
+    defaultChord: 'Shift+P',
+    settingsKey: 'previousVideoShortcut',
+  },
+  seekBackward: {
+    label: 'Seek backward',
+    description: 'Skip backward 10 seconds (YouTube J)',
+    defaultChord: 'J',
+    settingsKey: 'seekBackwardShortcut',
+  },
+  seekForward: {
+    label: 'Seek forward',
+    description: 'Skip forward 10 seconds (YouTube L)',
+    defaultChord: 'L',
+    settingsKey: 'seekForwardShortcut',
+  },
+  mute: {
+    label: 'Mute',
+    description: 'Toggle mute on the player',
+    defaultChord: 'M',
+    settingsKey: 'muteShortcut',
+  },
+  theater: {
+    label: 'Theater mode',
+    description: 'Toggle theater mode',
+    defaultChord: 'T',
+    settingsKey: 'theaterShortcut',
+  },
+  fullscreen: {
+    label: 'Fullscreen',
+    description: 'Toggle fullscreen',
+    defaultChord: 'F',
+    settingsKey: 'fullscreenShortcut',
+  },
+} as const;
+
+export type ShortcutAction = keyof typeof SHORTCUT_ACTIONS;
+export type ShortcutSettingsKey = (typeof SHORTCUT_ACTIONS)[ShortcutAction]['settingsKey'];
+
 export type Settings = Record<Feature, boolean> & {
-  /** Master switch to quickly pause/resume all active rules */
   enabled: boolean;
-  /** 0 = YouTube default, 1..8 = fixed items per row */
   itemsPerRow: number;
-  /** 0 = remember last selected speed, >0 = fixed default playback speed */
   defaultSpeed: number;
-  /** Last playback speed selected in the player */
   lastSpeed: number;
-  /** Keyboard chord that decreases playback speed (e.g. "Shift+,") */
   speedDecreaseShortcut: string;
-  /** Keyboard chord that increases playback speed (e.g. "Shift+.") */
   speedIncreaseShortcut: string;
+  captionsShortcut: string;
+  nextVideoShortcut: string;
+  previousVideoShortcut: string;
+  seekBackwardShortcut: string;
+  seekForwardShortcut: string;
+  muteShortcut: string;
+  theaterShortcut: string;
+  fullscreenShortcut: string;
 };
 
 export const FEATURE_KEYS = Object.keys(FEATURES) as Feature[];
+export const SHORTCUT_ACTION_KEYS = Object.keys(SHORTCUT_ACTIONS) as ShortcutAction[];
 
 export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
@@ -157,6 +220,14 @@ export const DEFAULT_SETTINGS: Settings = {
   lastSpeed: 1,
   speedDecreaseShortcut: 'Shift+,',
   speedIncreaseShortcut: 'Shift+.',
+  captionsShortcut: 'C',
+  nextVideoShortcut: 'Shift+N',
+  previousVideoShortcut: 'Shift+P',
+  seekBackwardShortcut: 'J',
+  seekForwardShortcut: 'L',
+  muteShortcut: 'M',
+  theaterShortcut: 'T',
+  fullscreenShortcut: 'F',
 };
 
 /** Serialize a KeyboardEvent into a stable chord string for storage / matching. */
@@ -169,7 +240,6 @@ export function serializeShortcut(e: KeyboardEvent): string | null {
   if (e.metaKey) parts.push('Meta');
   if (e.shiftKey) parts.push('Shift');
 
-  // Prefer punctuation characters for the classic YouTube chords
   if (e.key === '<' || e.key === ',') parts.push(',');
   else if (e.key === '>' || e.key === '.') parts.push('.');
   else if (e.key.length === 1) parts.push(e.key.toUpperCase());
