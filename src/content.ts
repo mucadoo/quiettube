@@ -17,7 +17,6 @@ function buildCss(settings: Settings): string {
     rules.push(`${selectors.join(',\n')} {\n  display: none !important;\n}`);
   }
 
-  // Handle combined blur + grayscale cleanly so one doesn't clobber the other
   if (settings.blurThumbnails && settings.grayscaleThumbnails) {
     rules.push(`ytd-thumbnail img, yt-thumbnail-view-model img {
   filter: blur(10px) grayscale(100%) !important;
@@ -27,10 +26,18 @@ ytd-thumbnail:hover img, yt-thumbnail-view-model:hover img {
   filter: blur(0) grayscale(100%) !important;
 }`);
   } else {
-    for (const feature of Object.keys(VISUAL_RULES) as Feature[]) {
-      if (settings[feature] && VISUAL_RULES[feature]) {
-        rules.push(VISUAL_RULES[feature]!);
-      }
+    if (settings.blurThumbnails && VISUAL_RULES.blurThumbnails) {
+      rules.push(VISUAL_RULES.blurThumbnails);
+    }
+    if (settings.grayscaleThumbnails && VISUAL_RULES.grayscaleThumbnails) {
+      rules.push(VISUAL_RULES.grayscaleThumbnails);
+    }
+  }
+
+  for (const feature of Object.keys(VISUAL_RULES) as Feature[]) {
+    if (feature === 'blurThumbnails' || feature === 'grayscaleThumbnails') continue;
+    if (settings[feature] && VISUAL_RULES[feature]) {
+      rules.push(VISUAL_RULES[feature]!);
     }
   }
 
