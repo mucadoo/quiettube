@@ -1,11 +1,14 @@
-const ITEM_ATTR = 'data-qt-speed';
+const PANEL_ID = 'quiettube-speed-panel';
 const STYLE_ID = 'quiettube-speed-menu-style';
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4];
-const SPEED_LABEL_RE =
-  /^\s*(0[.,]25|0[.,]50?|0[.,]75|1[.,]25|1[.,]50?|1[.,]75|2(?:[.,]0+)?|2[.,]50?|3(?:[.,]0+)?|4(?:[.,]0+)?)\s*x?(?:\s|$)/i;
+const MIN_SPEED = 0.25;
+const MAX_SPEED = 4;
+
+const SPEED_TITLE_RE = /playback\s*speed|velocidade|velocidad|vitesse|wiedergabegeschwindigkeit/i;
 
 let active = false;
 let preferredSpeed: number | null = null;
+let waitingForSpeedPanel = false;
 let observer: MutationObserver | null = null;
 let boundVideo: HTMLVideoElement | null = null;
 
@@ -13,119 +16,273 @@ function getVideo(): HTMLVideoElement | null {
   return document.querySelector<HTMLVideoElement>('video.html5-main-video, video');
 }
 
+function clampSpeed(value: number): number {
+  return Math.min(MAX_SPEED, Math.max(MIN_SPEED, Math.round(value * 100) / 100));
+}
+
+function formatReadout(speed: number): string {
+  return speed === 1 ? 'Normal' : `${Number(speed.toFixed(2))}x`;
+}
+
+function formatChip(speed: number): string {
+  return speed === 1 ? '1x' : `${Number(speed.toFixed(2))}x`;
+}
+
 function ensureStyle(): void {
   if (document.getElementById(STYLE_ID)) return;
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
-.ytp-settings-menu .ytp-panel:has([${ITEM_ATTR}]) {
+.ytp-settings-menu:has(#${PANEL_ID}) {
   height: auto !important;
-  max-height: 360px !important;
-  overflow-y: auto !important;
+  max-height: 380px !important;
+  width: 300px !important;
 }
-.ytp-settings-menu:has([${ITEM_ATTR}]) {
+.ytp-settings-menu .ytp-panel:has(#${PANEL_ID}) {
   height: auto !important;
-  max-height: 360px !important;
+  width: 100% !important;
+}
+.ytp-settings-menu .ytp-panel-menu:has(#${PANEL_ID}) {
+  height: auto !important;
+  padding: 0 !important;
+}
+#${PANEL_ID} {
+  padding: 12px 16px 14px;
+  color: #fff;
+  font-family: "YouTube Sans", Roboto, Arial, sans-serif;
+  box-sizing: border-box;
+  user-select: none;
+}
+#${PANEL_ID} .qt-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+#${PANEL_ID} .qt-value {
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#${PANEL_ID} .qt-steppers {
+  display: flex;
+  gap: 6px;
+}
+#${PANEL_ID} .qt-step-btn {
+  background: rgba(255, 255, 255, 0.12);
+  border: none;
+  border-radius: 6px;
+  color: #fff;
+  width: 28px;
+  height: 26px;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+#${PANEL_ID} .qt-step-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+#${PANEL_ID} .qt-slider {
+  width: 100%;
+  margin: 0 0 14px;
+  accent-color: #f43f5e;
+  cursor: pointer;
+}
+#${PANEL_ID} .qt-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+#${PANEL_ID} .qt-chip {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #f1f1f1;
+  padding: 7px 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+#${PANEL_ID} .qt-chip:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+#${PANEL_ID} .qt-chip[aria-checked="true"] {
+  background: #fff;
+  color: #0f0f0f;
+  font-weight: 600;
 }
 `;
   (document.head ?? document.documentElement).appendChild(style);
 }
 
-function isSpeedMenu(menu: HTMLElement): boolean {
-  const items = Array.from(menu.querySelectorAll<HTMLElement>('.ytp-menuitem'));
-  if (items.length < 4) return false;
+function isSpeedMenuItem(item: HTMLElement): boolean {
+  const label = item.querySelector('.ytp-menuitem-label')?.textContent?.trim() ?? '';
+  if (SPEED_TITLE_RE.test(label)) return true;
+  // Fallback: YouTube speedometer icon path signature
+  const pathD = item.querySelector('.ytp-menuitem-icon svg path')?.getAttribute('d') ?? '';
+  return pathD.includes('7.08 6.25') || pathD.includes('12 1c1.44');
+}
 
-  let matches = 0;
+function isSpeedSubPanel(panel: HTMLElement): boolean {
+  const header = panel.querySelector('.ytp-panel-header');
+  if (!header) return false;
+
+  const title = header.querySelector('.ytp-panel-title')?.textContent?.trim() ?? '';
+  if (SPEED_TITLE_RE.test(title)) return true;
+
+  if (waitingForSpeedPanel) return true;
+
+  // Content heuristic: panel contains typical playback speed labels (e.g. 0.5, 1.5, 2, 3)
+  const text = panel.querySelector('.ytp-panel-menu')?.textContent ?? '';
+  const hasLow = /\b0[.,]5\b|\b0[.,]25\b/.test(text);
+  const hasMid = /\b1[.,]25\b|\b1[.,]5\b/.test(text);
+  const hasHigh = /\b2(?:[.,]0)?\b/.test(text);
+  return hasLow && hasMid && hasHigh;
+}
+
+function updateRootMenuReadout(): void {
+  const video = getVideo();
+  const rate = video ? video.playbackRate : preferredSpeed;
+  if (rate === null) return;
+
+  const items = document.querySelectorAll<HTMLElement>(
+    '.ytp-settings-menu .ytp-menuitem[aria-haspopup="true"]',
+  );
   for (const item of items) {
-    const labelText = (
-      item.querySelector('.ytp-menuitem-label')?.textContent ??
-      item.textContent ??
-      ''
-    ).trim();
-    if (SPEED_LABEL_RE.test(labelText)) {
-      matches++;
+    if (isSpeedMenuItem(item)) {
+      const content = item.querySelector<HTMLElement>('.ytp-menuitem-content');
+      if (content) content.textContent = formatReadout(rate);
     }
   }
-  return matches >= 3;
-}
-
-function formatLabel(speed: number, useComma: boolean): string {
-  if (speed === 1) return 'Normal';
-  const str = String(speed);
-  return useComma ? str.replace('.', ',') : str;
-}
-
-function detectCommaLocale(menu: HTMLElement): boolean {
-  const text = menu.textContent ?? '';
-  return /\b0,25\b|\b0,5\b|\b1,25\b|\b1,5\b/.test(text);
 }
 
 function applySpeed(speed: number): void {
-  preferredSpeed = speed;
+  const clamped = clampSpeed(speed);
+  preferredSpeed = clamped;
   const video = getVideo();
-  if (video && Math.abs(video.playbackRate - speed) > 0.001) {
-    video.playbackRate = speed;
+  if (video && Math.abs(video.playbackRate - clamped) > 0.001) {
+    video.playbackRate = clamped;
   }
+  syncPanelUI(clamped);
+  updateRootMenuReadout();
 }
 
-function closeSettingsMenu(): void {
-  const settingsBtn = document.querySelector<HTMLButtonElement>('.ytp-settings-button');
-  if (settingsBtn?.getAttribute('aria-expanded') === 'true') {
-    settingsBtn.click();
-  }
-}
+function syncPanelUI(rate: number): void {
+  const container = document.getElementById(PANEL_ID);
+  if (!container) return;
 
-function syncCheckedState(menu: HTMLElement, currentRate: number): void {
-  menu.querySelectorAll<HTMLElement>(`.ytp-menuitem[${ITEM_ATTR}]`).forEach((item) => {
-    const val = Number(item.getAttribute(ITEM_ATTR));
-    const isCurrent = Math.abs(val - currentRate) < 0.01;
-    item.setAttribute('aria-checked', String(isCurrent));
+  const valEl = container.querySelector<HTMLElement>('.qt-value');
+  if (valEl) valEl.textContent = formatReadout(rate);
+
+  const slider = container.querySelector<HTMLInputElement>('.qt-slider');
+  if (slider) slider.value = String(rate);
+
+  container.querySelectorAll<HTMLButtonElement>('.qt-chip').forEach((btn) => {
+    const val = Number(btn.dataset.speed);
+    btn.setAttribute('aria-checked', String(Math.abs(val - rate) < 0.01));
   });
 }
 
-function enhanceSpeedMenu(menu: HTMLElement): void {
+function mountSpeedPanel(panel: HTMLElement): void {
   ensureStyle();
-  const video = getVideo();
-  const currentRate = video ? video.playbackRate : (preferredSpeed ?? 1);
+  const menu = panel.querySelector<HTMLElement>('.ytp-panel-menu');
+  if (!menu) return;
 
-  if (menu.querySelector(`[${ITEM_ATTR}]`)) {
-    syncCheckedState(menu, currentRate);
+  const video = getVideo();
+  const currentRate = clampSpeed(video ? video.playbackRate : (preferredSpeed ?? 1));
+
+  // Hide YouTube's "Custom" button in the header since our slider is already built in
+  const headerOptions = panel.querySelector<HTMLElement>('.ytp-panel-options');
+  if (headerOptions) headerOptions.style.display = 'none';
+
+  if (menu.querySelector(`#${PANEL_ID}`)) {
+    syncPanelUI(currentRate);
     return;
   }
 
-  const useComma = detectCommaLocale(menu);
   menu.innerHTML = '';
 
+  const container = document.createElement('div');
+  container.id = PANEL_ID;
+
+  // Top bar: current speed + fine −/+ steppers
+  const top = document.createElement('div');
+  top.className = 'qt-top';
+
+  const valueEl = document.createElement('span');
+  valueEl.className = 'qt-value';
+  valueEl.textContent = formatReadout(currentRate);
+
+  const steppers = document.createElement('div');
+  steppers.className = 'qt-steppers';
+
+  const decBtn = document.createElement('button');
+  decBtn.type = 'button';
+  decBtn.className = 'qt-step-btn';
+  decBtn.textContent = '−';
+  decBtn.title = 'Decrease by 0.05x';
+  decBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const cur = getVideo()?.playbackRate ?? preferredSpeed ?? 1;
+    applySpeed(cur - 0.05);
+  });
+
+  const incBtn = document.createElement('button');
+  incBtn.type = 'button';
+  incBtn.className = 'qt-step-btn';
+  incBtn.textContent = '+';
+  incBtn.title = 'Increase by 0.05x';
+  incBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const cur = getVideo()?.playbackRate ?? preferredSpeed ?? 1;
+    applySpeed(cur + 0.05);
+  });
+
+  steppers.append(decBtn, incBtn);
+  top.append(valueEl, steppers);
+
+  // Smooth range slider (0.25x to 4x, unlocked)
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  slider.className = 'qt-slider';
+  slider.min = String(MIN_SPEED);
+  slider.max = String(MAX_SPEED);
+  slider.step = '0.05';
+  slider.value = String(currentRate);
+  slider.addEventListener('input', (e) => {
+    e.stopPropagation();
+    applySpeed(Number(slider.value));
+  });
+  slider.addEventListener('click', (e) => e.stopPropagation());
+
+  // Preset speed grid (0.25x through 4x, zero Premium locks)
+  const grid = document.createElement('div');
+  grid.className = 'qt-grid';
+
   for (const speed of SPEEDS) {
-    const item = document.createElement('div');
-    item.className = 'ytp-menuitem';
-    item.setAttribute('role', 'menuitemradio');
-    item.setAttribute('tabindex', '0');
-    item.setAttribute(ITEM_ATTR, String(speed));
-    item.setAttribute('aria-checked', String(Math.abs(speed - currentRate) < 0.01));
-
-    const label = document.createElement('div');
-    label.className = 'ytp-menuitem-label';
-    label.textContent = formatLabel(speed, useComma);
-
-    item.append(label);
-
-    const select = (e: Event): void => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'qt-chip';
+    chip.dataset.speed = String(speed);
+    chip.textContent = formatChip(speed);
+    chip.setAttribute('aria-checked', String(Math.abs(speed - currentRate) < 0.01));
+    chip.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      e.stopImmediatePropagation();
       applySpeed(speed);
-      syncCheckedState(menu, speed);
-      closeSettingsMenu();
-    };
-
-    item.addEventListener('click', select, true);
-    item.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') select(e);
     });
-
-    menu.append(item);
+    grid.append(chip);
   }
+
+  container.append(top, slider, grid);
+  menu.append(container);
+  waitingForSpeedPanel = false;
 }
 
 function onLoadedMetadata(): void {
@@ -134,6 +291,7 @@ function onLoadedMetadata(): void {
   if (Math.abs(video.playbackRate - preferredSpeed) > 0.001) {
     video.playbackRate = preferredSpeed;
   }
+  updateRootMenuReadout();
 }
 
 function bindVideo(): void {
@@ -154,20 +312,32 @@ function bindVideo(): void {
 function scan(): void {
   if (!active) return;
   bindVideo();
+  updateRootMenuReadout();
 
-  const menus = document.querySelectorAll<HTMLElement>('.ytp-settings-menu .ytp-panel-menu');
-  for (const menu of menus) {
-    if (menu.querySelector(`[${ITEM_ATTR}]`) || isSpeedMenu(menu)) {
-      enhanceSpeedMenu(menu);
+  const panels = document.querySelectorAll<HTMLElement>('.ytp-settings-menu .ytp-panel');
+  for (const panel of panels) {
+    if (panel.querySelector(`#${PANEL_ID}`) || isSpeedSubPanel(panel)) {
+      mountSpeedPanel(panel);
     }
   }
 }
 
 function onDocumentClick(e: MouseEvent): void {
   const target = e.target as HTMLElement | null;
-  if (target?.closest('.ytp-settings-menu, .ytp-settings-button')) {
+  if (!target) return;
+
+  const menuItem = target.closest<HTMLElement>('.ytp-settings-menu .ytp-menuitem');
+  if (menuItem && isSpeedMenuItem(menuItem)) {
+    waitingForSpeedPanel = true;
     requestAnimationFrame(() => scan());
-    setTimeout(() => scan(), 80);
+    setTimeout(() => scan(), 50);
+    setTimeout(() => scan(), 150);
+    return;
+  }
+
+  if (target.closest('.ytp-panel-back-button, .ytp-settings-button')) {
+    waitingForSpeedPanel = false;
+    requestAnimationFrame(() => updateRootMenuReadout());
   }
 }
 
@@ -189,7 +359,9 @@ export function setSpeedControlEnabled(enabled: boolean): void {
     observer = null;
     window.removeEventListener('yt-navigate-finish', scan);
     document.removeEventListener('click', onDocumentClick, true);
+    document.getElementById(PANEL_ID)?.remove();
     document.getElementById(STYLE_ID)?.remove();
+    waitingForSpeedPanel = false;
     if (boundVideo) {
       boundVideo.removeEventListener('loadedmetadata', onLoadedMetadata);
       boundVideo = null;
