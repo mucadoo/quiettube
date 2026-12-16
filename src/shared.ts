@@ -39,6 +39,11 @@ export const FEATURES = {
     description: 'Remove promoted video cards and ad slots in feeds',
     category: 'feed',
   },
+  featuredShelves: {
+    label: 'Hide featured / Premium shelves',
+    description: 'Remove branded shelves like Premium promos and “Top hyped videos”',
+    category: 'feed',
+  },
   sidebar: {
     label: 'Hide sidebar recommendations',
     description: 'Remove "Up next" and related videos on watch pages',
@@ -216,6 +221,7 @@ export const DEFAULT_SETTINGS: Settings = {
   chips: false,
   mixes: false,
   sponsored: false,
+  featuredShelves: false,
   sidebar: false,
   comments: false,
   liveChat: false,
@@ -283,6 +289,7 @@ export const PRESETS: Record<string, Partial<Settings>> = {
     enabled: true,
     shorts: true,
     sponsored: true,
+    featuredShelves: true,
     endscreen: true,
     merch: true,
   },

@@ -25,6 +25,17 @@ export const HIDE_SELECTORS: Partial<Record<Feature, string[]>> = {
     'ytd-in-feed-ad-layout-renderer',
     '#masthead-ad',
   ],
+  featuredShelves: [
+    // Branded home shelves: Premium upsells, "Top hyped videos", podcast promos, etc.
+    'ytd-rich-section-renderer:has(ytd-brand-video-shelf-renderer)',
+    'ytd-brand-video-shelf-renderer',
+    'ytd-brand-video-singleton-renderer',
+    'ytd-rich-section-renderer:has(a[href^="/premium"])',
+    'ytd-banner-promo-renderer',
+    'ytd-statement-banner-renderer',
+    'ytd-mealbar-promo-renderer',
+    'yt-mealbar-promo-renderer',
+  ],
   sidebar: ['ytd-watch-flexy #related'],
   comments: ['ytd-watch-flexy #comments'],
   liveChat: ['ytd-live-chat-frame', '#chat-container', '#chat'],
