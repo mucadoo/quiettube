@@ -37,6 +37,7 @@ YouTube is engineered to keep you scrolling—endless home feeds, sidebar rabbit
 | **Hide home feed** | Clears algorithmic recommendations on the YouTube homepage | Off |
 | **Hide Shorts** | Strips Shorts shelves and Shorts navigation links | Off |
 | **Hide category chips** | Removes the topic filter pills above the feed | Off |
+| **Hide custom feed editor** | Collapses the custom feed prompt panel by default | Off |
 | **Hide Mixes & playlists** | Hides auto-generated Mixes in feeds and sidebars | Off |
 | **Hide sponsored cards** | Removes promoted video cards and ad slots in feeds | Off |
 | **Hide sidebar** | Removes "Up next" and related videos on watch pages | Off |

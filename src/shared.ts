@@ -29,6 +29,11 @@ export const FEATURES = {
     description: 'Remove the topic filter pills above the feed',
     category: 'feed',
   },
+  hideCustomFeedEditor: {
+    label: 'Hide custom feed editor',
+    description: 'Collapse the custom feed prompt panel by default',
+    category: 'feed',
+  },
   mixes: {
     label: 'Hide Mixes & playlists',
     description: 'Hide auto-generated Mixes in feeds and sidebars',
@@ -219,6 +224,7 @@ export const DEFAULT_SETTINGS: Settings = {
   home: false,
   shorts: false,
   chips: false,
+  hideCustomFeedEditor: false,
   mixes: false,
   sponsored: false,
   featuredShelves: false,

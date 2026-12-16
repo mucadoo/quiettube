@@ -90,6 +90,7 @@ function applySettings(settings: Settings): void {
   configureCustomFeedEditor({
     enabled: settings.enabled,
     hideChips: settings.enabled && settings.chips,
+    hideByDefault: settings.enabled && settings.hideCustomFeedEditor,
   });
 }
 

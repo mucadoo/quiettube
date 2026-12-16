@@ -9,8 +9,11 @@ const COLLAPSED_CLASS = 'quiettube-custom-feed-collapsed';
 
 let active = false;
 let hideChips = false;
+let hideByDefault = false;
 /** User dismissed the editor for the current custom-feed selection. */
 let userCollapsed = false;
+/** User explicitly re-opened the editor; don't auto-hide until they leave/collapse. */
+let allowExpand = false;
 let observer: MutationObserver | null = null;
 let applying = false;
 let attachTimer: number | null = null;
@@ -156,6 +159,7 @@ function applyCollapsedLayout(): void {
 
 function collapseCustomFeedEditor(): boolean {
   if (!hasCustomFeedEditor() && !isEditorVisiblyExpanded()) return false;
+  allowExpand = false;
   userCollapsed = true;
   ensureStyle();
   applyCollapsedLayout();
@@ -169,17 +173,26 @@ function collapseCustomFeedEditor(): boolean {
 }
 
 function expandCustomFeedEditor(): void {
+  allowExpand = true;
   userCollapsed = false;
   applyCollapsedLayout();
 }
 
+function maybeAutoCollapse(): void {
+  if (!active || hideChips || !hideByDefault || allowExpand) return;
+  if (hasCustomFeedEditor() || isEditorVisiblyExpanded()) {
+    collapseCustomFeedEditor();
+  }
+}
+
 function resetIfLeftCustomFeed(): void {
-  if (!userCollapsed) return;
-  // Custom feed editor still in DOM (even if hidden) → stay collapsed.
   if (hasCustomFeedEditor()) {
-    applyCollapsedLayout();
+    if (userCollapsed) applyCollapsedLayout();
+    else maybeAutoCollapse();
     return;
   }
+  allowExpand = false;
+  if (!userCollapsed) return;
   userCollapsed = false;
   applyCollapsedLayout();
 }
@@ -192,11 +205,11 @@ function observeChipBar(bar: HTMLElement): void {
         applyCollapsedLayout();
         return;
       }
+      maybeAutoCollapse();
       resetIfLeftCustomFeed();
     });
   }
   observer.disconnect();
-  // Avoid watching `style` (our writes would loop). childList + the open-state attr is enough.
   observer.observe(bar, {
     subtree: true,
     childList: true,
@@ -226,6 +239,7 @@ function ensureObserver(): void {
         attachTimer = null;
       }
       if (userCollapsed) applyCollapsedLayout();
+      else maybeAutoCollapse();
     }
   }, 1000);
 }
@@ -290,8 +304,9 @@ function onDocumentClick(e: MouseEvent): void {
 
     if (!selected) {
       window.setTimeout(resetIfLeftCustomFeed, 150);
+    } else {
+      window.setTimeout(maybeAutoCollapse, 150);
     }
-    // Chip bar may be replaced on navigation — reattach observer.
     window.setTimeout(ensureObserver, 300);
     return;
   }
@@ -306,18 +321,25 @@ function onDocumentClick(e: MouseEvent): void {
 }
 
 function onScroll(): void {
-  if (!active || !userCollapsed || applying) return;
-  applyCollapsedLayout();
+  if (!active || applying) return;
+  if (userCollapsed) {
+    applyCollapsedLayout();
+    return;
+  }
+  maybeAutoCollapse();
 }
 
 export function configureCustomFeedEditor(config: {
   enabled: boolean;
   hideChips: boolean;
+  hideByDefault: boolean;
 }): void {
   hideChips = config.hideChips;
+  hideByDefault = config.hideByDefault;
   ensureStyle();
 
   if (config.hideChips) {
+    allowExpand = false;
     userCollapsed = false;
     document.documentElement.classList.remove(COLLAPSED_CLASS);
   }
@@ -327,14 +349,16 @@ export function configureCustomFeedEditor(config: {
       active = true;
       document.addEventListener('keydown', onKeyDown, true);
       document.addEventListener('click', onDocumentClick, true);
-      // Sticky chip bar re-layout on scroll is when YouTube restores the panel/height.
       document.addEventListener('scroll', onScroll, true);
       ensureObserver();
     }
     if (userCollapsed) applyCollapsedLayout();
+    else maybeAutoCollapse();
   } else if (active) {
     active = false;
+    allowExpand = false;
     userCollapsed = false;
+    hideByDefault = false;
     document.documentElement.classList.remove(COLLAPSED_CLASS);
     document.documentElement.style.removeProperty('--quiettube-chips-bar-height');
     document.documentElement.style.removeProperty('--ytd-chips-bar-dynamic-height');
