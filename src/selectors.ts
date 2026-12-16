@@ -49,6 +49,15 @@ export const HIDE_SELECTORS: Partial<Record<Feature, string[]>> = {
 };
 
 export const VISUAL_RULES: Partial<Record<Feature, string>> = {
+  chips: `#frosted-glass.with-chipbar {
+  height: 56px !important;
+}
+ytd-rich-grid-renderer > #header {
+  display: none !important;
+}
+ytd-rich-grid-renderer > #contents {
+  padding-top: 24px !important;
+}`,
   blurThumbnails: `ytd-thumbnail img, yt-thumbnail-view-model img {
   filter: blur(10px) !important;
   transition: filter 0.2s ease !important;
