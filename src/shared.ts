@@ -1,0 +1,23 @@
+export const FEATURES = {
+  home: 'Hide home feed recommendations',
+  sidebar: 'Hide sidebar recommendations',
+  comments: 'Hide comments',
+  shorts: 'Hide Shorts',
+  endscreen: 'Hide end screens and related cards',
+} as const;
+
+export type Feature = keyof typeof FEATURES;
+export type Settings = Record<Feature, boolean>;
+
+export const DEFAULT_SETTINGS: Settings = {
+  home: true,
+  sidebar: true,
+  comments: true,
+  shorts: true,
+  endscreen: true,
+};
+
+export async function loadSettings(): Promise<Settings> {
+  const stored = await chrome.storage.sync.get(DEFAULT_SETTINGS);
+  return { ...DEFAULT_SETTINGS, ...stored } as Settings;
+}
