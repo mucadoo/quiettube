@@ -1,17 +1,37 @@
 import { loadSettings, type Feature, type Settings } from './shared';
-import { SELECTORS } from './selectors';
+import { HIDE_SELECTORS, VISUAL_RULES } from './selectors';
+import { setSpeedControlEnabled } from './speedControl';
 
 const STYLE_ID = 'quiettube-style';
 
 function buildCss(settings: Settings): string {
+  if (!settings.enabled) return '';
+
   const rules: string[] = [];
 
-  const selectors = (Object.keys(SELECTORS) as Feature[])
+  const selectors = (Object.keys(HIDE_SELECTORS) as Feature[])
     .filter((feature) => settings[feature])
-    .flatMap((feature) => SELECTORS[feature]);
+    .flatMap((feature) => HIDE_SELECTORS[feature] ?? []);
 
   if (selectors.length > 0) {
     rules.push(`${selectors.join(',\n')} {\n  display: none !important;\n}`);
+  }
+
+  // Handle combined blur + grayscale cleanly so one doesn't clobber the other
+  if (settings.blurThumbnails && settings.grayscaleThumbnails) {
+    rules.push(`ytd-thumbnail img, yt-thumbnail-view-model img {
+  filter: blur(10px) grayscale(100%) !important;
+  transition: filter 0.2s ease !important;
+}
+ytd-thumbnail:hover img, yt-thumbnail-view-model:hover img {
+  filter: blur(0) grayscale(100%) !important;
+}`);
+  } else {
+    for (const feature of Object.keys(VISUAL_RULES) as Feature[]) {
+      if (settings[feature] && VISUAL_RULES[feature]) {
+        rules.push(VISUAL_RULES[feature]!);
+      }
+    }
   }
 
   if (settings.itemsPerRow > 0) {
@@ -34,13 +54,17 @@ function applyCss(css: string): void {
   style.textContent = css;
 }
 
-async function init(): Promise<void> {
-  applyCss(buildCss(await loadSettings()));
+function applySettings(settings: Settings): void {
+  applyCss(buildCss(settings));
+  setSpeedControlEnabled(settings.enabled && settings.speedControl);
+}
 
-  // Pure CSS means YouTube's SPA navigation needs no re-injection.
+async function init(): Promise<void> {
+  applySettings(await loadSettings());
+
   chrome.storage.onChanged.addListener((_changes, area) => {
     if (area !== 'sync') return;
-    void loadSettings().then((settings) => applyCss(buildCss(settings)));
+    void loadSettings().then(applySettings);
   });
 }
 

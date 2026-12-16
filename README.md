@@ -34,13 +34,24 @@ YouTube is engineered to keep you scrolling—endless home feeds, sidebar rabbit
 
 | Feature | What it does | Default |
 | --- | --- | :---: |
-| **Hide home feed** | Clears algorithmic recommendations on the YouTube homepage | On |
-| **Hide sidebar** | Removes the "Up next" and related videos column on watch pages | On |
-| **Hide comments** | Hides the entire comments section below videos | On |
-| **Hide Shorts** | Strips Shorts shelves and Shorts navigation links from the sidebar | On |
-| **Hide end screens** | Removes end-screen video cards and teaser overlays on the player | On |
-| **Hide Premium banners** | Removes YouTube Premium promo banners, popups, and sidebar upsells | On |
-| **Hide feed shelves** | Removes curated feed shelves (e.g. "New music videos this week", Playables, news, posts) | On |
+| **Hide home feed** | Clears algorithmic recommendations on the YouTube homepage | Off |
+| **Hide Shorts** | Strips Shorts shelves and Shorts navigation links | Off |
+| **Hide category chips** | Removes the topic filter pills above the feed | Off |
+| **Hide Mixes & playlists** | Hides auto-generated Mixes in feeds and sidebars | Off |
+| **Hide sponsored cards** | Removes promoted video cards and ad slots in feeds | Off |
+| **Hide sidebar** | Removes "Up next" and related videos on watch pages | Off |
+| **Hide comments** | Hides the entire comments section below videos | Off |
+| **Hide live chat** | Hides live chat and chat replay panels | Off |
+| **Hide end screens** | Removes end-screen video cards and info teasers | Off |
+| **Hide merch & offers** | Hides creator merch, tickets, and product shelves | Off |
+| **Hide description** | Hides the video description box below the player | Off |
+| **Player speed control** | Adds native-style `−` / `1x` / `+` speed controls inside YouTube's player bar (click to reset, scroll to fine-tune) | Off |
+| **Hide notifications bell** | Removes the notification icon from the top bar | Off |
+| **Hide Create button** | Removes the Create (+) button from the top bar | Off |
+| **Hide voice search** | Removes the microphone button next to search | Off |
+| **Hide Explore & More** | Removes Explore and More from YouTube sidebar sections | Off |
+| **Blur thumbnails** | Softly blurs thumbnails until you hover | Off |
+| **Grayscale thumbnails** | Desaturates thumbnails to reduce clickbait pull | Off |
 | **Items per row** | Controls how many videos appear per row on grid feeds (`Default`, or `1`–`8`) | `Default` |
 
 ---
