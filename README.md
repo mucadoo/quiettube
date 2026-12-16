@@ -1,70 +1,147 @@
+<div align="center">
+
 # QuietTube
 
-A Chrome extension that declutters YouTube. Hide the distractions and keep the videos you came for.
+**Take back your YouTube.**  
+A lightweight, zero-bloat Manifest V3 Chrome extension that strips away algorithmic noise and lets you watch what you actually came for.
+
+[![Manifest V3](https://img.shields.io/badge/Manifest-V3-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
+[![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Vite + CRXJS](https://img.shields.io/badge/Built%20with-Vite%20%2B%20CRXJS-646CFF?style=flat-square&logo=vite&logoColor=white)](https://crxjs.dev/vite-plugin)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=flat-square)](https://opensource.org/licenses/MIT)
+
+[Features](#features) · [Quick Start](#quick-start) · [How It Works](#how-it-works) · [Development](#development) · [Customizing Selectors](#customizing-selectors)
+
+</div>
+
+---
+
+## Why QuietTube?
+
+YouTube is engineered to keep you scrolling—endless home feeds, sidebar rabbit holes, Shorts shelves, comment wars, and end-screen cards competing for your attention.
+
+**QuietTube** removes the clutter with **pure CSS injection at `document_start`**:
+
+- **Zero flicker** — rules apply before YouTube paints the page.
+- **Zero DOM polling** — no `MutationObserver` loops burning CPU; works seamlessly across YouTube's SPA navigation.
+- **Instant toggles** — flip any switch in the popup and watch the page update live.
+- **Synced everywhere** — preferences are stored in `chrome.storage.sync`.
+- **Privacy-first** — no analytics, no telemetry, no remote requests, minimal permissions (`storage` only).
+
+---
 
 ## Features
 
-- Hide home feed recommendations
-- Hide sidebar recommendations on watch pages
-- Hide comments
-- Hide Shorts (shelves and sidebar entries)
-- Hide end screens and related cards
-- Choose how many items per row the feed shows (Default, or 1 to 8)
+| Feature | What it does | Default |
+| --- | --- | :---: |
+| **Hide home feed** | Clears algorithmic recommendations on the YouTube homepage | On |
+| **Hide sidebar** | Removes the "Up next" and related videos column on watch pages | On |
+| **Hide comments** | Hides the entire comments section below videos | On |
+| **Hide Shorts** | Strips Shorts shelves and Shorts navigation links from the sidebar | On |
+| **Hide end screens** | Removes end-screen video cards and teaser overlays on the player | On |
+| **Items per row** | Controls how many videos appear per row on grid feeds (`Default`, or `1`–`8`) | `Default` |
 
-Every feature has a toggle in the popup. Changes apply instantly, without a page reload.
+---
 
-## Tech stack
+## Quick Start
 
-- TypeScript
-- Vite with [@crxjs/vite-plugin](https://crxjs.dev/vite-plugin) (Manifest V3)
-- Chrome `storage.sync` for settings
+### Prerequisites
 
-## Getting started
+- **Node.js 20+**
+- Any Chromium-based browser (**Chrome**, **Brave**, **Edge**, **Arc**, **Vivaldi**)
 
-Requirements: Node.js 20+ and a Chromium-based browser (Chrome, Edge, Brave).
+### Build & Load
 
 ```bash
+git clone https://github.com/mucadoo/quiettube.git
+cd quiettube
 npm install
 npm run build
 ```
 
-To load the extension:
+1. Open `chrome://extensions` in your browser.
+2. Toggle **Developer mode** on (top right).
+3. Click **Load unpacked** and select the generated `dist/` folder.
+4. Pin **QuietTube** to your toolbar and toggle features on any YouTube tab.
 
-1. Open `chrome://extensions`.
-2. Enable **Developer mode**.
-3. Click **Load unpacked** and select the `dist` folder.
+> After rebuilding with `npm run build`, click the **Reload** icon on the QuietTube card in `chrome://extensions`.
 
-After each `npm run build`, click **Reload** on the extension card.
+---
 
-## Scripts
+## How It Works
 
-| Command             | Description                              |
-| ------------------- | ---------------------------------------- |
-| `npm run dev`       | Start the Vite dev server with HMR       |
-| `npm run build`     | Typecheck and produce the `dist` folder  |
-| `npm run typecheck` | Run TypeScript without emitting files    |
-
-## Project structure
-
-```
-src/
-  content.ts     Injects CSS into YouTube pages based on saved settings
-  popup.html     Popup layout and styles
-  popup.ts       Popup logic: renders toggles and the items-per-row picker
-  selectors.ts   CSS selectors for each feature
-  shared.ts      Feature list, default settings, and settings loader
-manifest.config.ts  Extension manifest (source of truth for manifest.json)
-vite.config.ts      Vite and CRXJS configuration
+```text
+  Popup (src/popup.ts)
+        │
+        │  chrome.storage.sync.set(...)
+        ▼
+  Chrome Sync Storage
+        │
+        │  chrome.storage.onChanged
+        ▼
+  Content Script (src/content.ts)  ──▶  Injects <style id="quiettube-style">
+        ▲                               at document_start
+        │
+  src/selectors.ts (single source of truth for YouTube DOM selectors)
 ```
 
-## How it works
+- Boolean toggles compile into a single `display: none !important` rule block.
+- **Items per row** overrides YouTube's native CSS custom property `--ytd-rich-grid-items-per-row` on `ytd-rich-grid-renderer`.
+- Because everything lives in one `<style>` tag, YouTube's client-side route transitions require no re-injection.
 
-Each feature maps to one or more CSS selectors in `src/selectors.ts`. The content script builds a single stylesheet from the enabled features and updates it whenever settings change. Because it relies on CSS rather than DOM mutation, it keeps working through YouTube's single-page navigation.
+---
 
-## Maintenance
+## Development
 
-YouTube changes its markup often. If a feature stops working, inspect the element in DevTools and update its selector in `src/selectors.ts`.
+### Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start Vite dev server with CRXJS HMR |
+| `npm run build` | Typecheck with `tsc --noEmit` and build `dist/` |
+| `npm run typecheck` | Run strict TypeScript checks without emitting |
+
+### Project Structure
+
+```text
+quiettube/
+├── manifest.config.ts   # Manifest V3 definition (source of truth)
+├── vite.config.ts       # Vite + @crxjs/vite-plugin config
+├── tsconfig.json        # Strict TypeScript config
+└── src/
+    ├── shared.ts        # Feature registry, types, default settings & storage loader
+    ├── selectors.ts     # All YouTube CSS selectors in one place
+    ├── content.ts       # Builds & injects the stylesheet, listens for live changes
+    ├── popup.html       # Popup markup & styles
+    └── popup.ts         # Renders toggles and the items-per-row selector
+```
+
+---
+
+## Customizing Selectors
+
+YouTube updates its DOM periodically. All selectors are isolated in [`src/selectors.ts`](src/selectors.ts) so fixes take seconds:
+
+```ts
+export const SELECTORS: Record<Feature, string[]> = {
+  home: ['ytd-browse[page-subtype="home"] ytd-rich-grid-renderer'],
+  sidebar: ['ytd-watch-flexy #related'],
+  comments: ['ytd-watch-flexy #comments'],
+  shorts: [
+    'ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts])',
+    'ytd-rich-shelf-renderer[is-shorts]',
+    'ytd-reel-shelf-renderer',
+    'ytd-guide-entry-renderer:has(a[href="/shorts"])',
+    'ytd-mini-guide-entry-renderer[aria-label="Shorts"]',
+  ],
+  endscreen: ['.ytp-endscreen-content', '.ytp-ce-element', '.ytp-cards-teaser'],
+};
+```
+
+If something slips through, inspect the element in DevTools, update its selector in `src/selectors.ts`, and run `npm run build`.
+
+---
 
 ## License
 
-MIT
+MIT © [mucadoo](https://github.com/mucadoo)
