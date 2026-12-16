@@ -5,6 +5,7 @@ export const FEATURES = {
   shorts: 'Hide Shorts',
   endscreen: 'Hide end screens and related cards',
   premium: 'Hide YouTube Premium banners',
+  shelves: 'Hide feed shelves (music, news, playables, posts)',
 } as const;
 
 export type Feature = keyof typeof FEATURES;
@@ -20,6 +21,7 @@ export const DEFAULT_SETTINGS: Settings = {
   shorts: true,
   endscreen: true,
   premium: true,
+  shelves: true,
   itemsPerRow: 0,
 };
 

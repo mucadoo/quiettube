@@ -24,4 +24,9 @@ export const SELECTORS: Record<Feature, string[]> = {
     'tp-yt-paper-dialog:has(ytd-mealbar-promo-renderer, yt-mealbar-promo-renderer)',
     'ytd-guide-entry-renderer:has(a[href="/premium"])',
   ],
+  shelves: [
+    'ytd-rich-section-renderer:not(:has(ytd-rich-shelf-renderer[is-shorts]))',
+    'ytd-brand-video-shelf-renderer',
+    'ytd-brand-video-singleton-renderer',
+  ],
 };
