@@ -4,6 +4,8 @@ import { configureSpeedControl } from './speedControl';
 import { configurePlayerShortcuts } from './shortcuts';
 import { configureCustomFeedEditor } from './customFeedEditor';
 import { configurePlayerOverlays } from './playerOverlays';
+// Declutter-style gated CSS (html.quiettube-hide-*); CRXJS injects as content CSS.
+import './playerOverlays.css';
 
 const STYLE_ID = 'quiettube-style';
 
@@ -104,6 +106,11 @@ async function init(): Promise<void> {
 
   chrome.storage.onChanged.addListener((_changes, area) => {
     if (area !== 'sync') return;
+    void loadSettings().then(applySettings);
+  });
+
+  // YouTube is an SPA — Unhook NG re-applies on navigate; do the same.
+  document.addEventListener('yt-navigate-finish', () => {
     void loadSettings().then(applySettings);
   });
 }

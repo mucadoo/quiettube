@@ -1,0 +1,22 @@
+/* Gated by html classes toggled from playerOverlays.ts / content.ts.
+   Same selectors Unhook NG + YouTube Declutter use for player overlays. */
+
+html.quiettube-hide-endscreen .ytp-ce-element,
+html.quiettube-hide-endscreen .ytp-ce-element-show,
+html.quiettube-hide-endscreen .ytp-ce-covering-overlay,
+html.quiettube-hide-endscreen .ytp-ce-shadow,
+html.quiettube-hide-endscreen .ytp-cards-teaser,
+html.quiettube-hide-endscreen .ytp-cards-button {
+  display: none !important;
+}
+
+html.quiettube-hide-end-recs .ytp-fullscreen-grid,
+html.quiettube-hide-end-recs .ytp-fullscreen-grid-stills-container,
+html.quiettube-hide-end-recs .ytp-endscreen-content,
+html.quiettube-hide-end-recs .html5-endscreen,
+html.quiettube-hide-end-recs .ytp-pause-overlay,
+html.quiettube-hide-end-recs .ytp-pause-overlay-container,
+html.quiettube-hide-end-recs .ytp-videowall-still,
+html.quiettube-hide-end-recs .ytp-modern-videowall-still {
+  display: none !important;
+}
