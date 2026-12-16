@@ -1,6 +1,6 @@
 const PANEL_ID = 'quiettube-speed-panel';
 const STYLE_ID = 'quiettube-speed-menu-style';
-const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4];
+const PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 const MIN_SPEED = 0.25;
 const MAX_SPEED = 4;
 
@@ -23,7 +23,19 @@ function clampSpeed(value: number): number {
 }
 
 function formatReadout(speed: number): string {
-  return speed === 1 ? 'Normal' : String(Number(speed.toFixed(2)));
+  return speed === 1 ? 'Normal' : `${Number(speed.toFixed(2))}x`;
+}
+
+function formatSliderLabel(speed: number): string {
+  return `${speed.toFixed(2)}x`;
+}
+
+function formatPill(speed: number): string {
+  return speed === 1 ? '1.0' : String(speed);
+}
+
+function sliderPercent(speed: number): number {
+  return ((speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED)) * 100;
 }
 
 function ensureStyle(): void {
@@ -31,13 +43,16 @@ function ensureStyle(): void {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
+.ytp-settings-menu:has(#${PANEL_ID}) {
+  transition: width 0.25s cubic-bezier(0.05, 0, 0, 1), height 0.25s cubic-bezier(0.05, 0, 0, 1) !important;
+}
 .ytp-settings-menu:has(#${PANEL_ID}) .ytp-popup-content {
   position: relative;
   height: 100%;
   overflow: hidden;
 }
 .qt-slide-panel {
-  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  transition: transform 0.25s cubic-bezier(0.05, 0, 0, 1), opacity 0.25s cubic-bezier(0.05, 0, 0, 1) !important;
   will-change: transform, opacity;
 }
 .qt-slide-out-left {
@@ -54,41 +69,63 @@ function ensureStyle(): void {
   flex-direction: column;
   transform: translateX(100%);
   opacity: 0;
-  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 0.25s cubic-bezier(0.05, 0, 0, 1), opacity 0.25s cubic-bezier(0.05, 0, 0, 1);
   will-change: transform, opacity;
+  user-select: none;
 }
 #${PANEL_ID}.qt-enter {
   transform: translateX(0);
   opacity: 1;
 }
-#${PANEL_ID} .ytp-panel-menu {
-  overflow-y: auto;
-  flex: 1;
-}
-#${PANEL_ID} .qt-custom-wrap {
-  padding: 18px 20px 22px;
+#${PANEL_ID} .qt-body {
+  padding: 14px 16px 16px;
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
-#${PANEL_ID} .qt-custom-readout {
+#${PANEL_ID} .qt-readout {
   text-align: center;
   font-size: 16px;
-  font-weight: 500;
+  font-weight: 600;
   color: #fff;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
-#${PANEL_ID} .qt-custom-slider {
+#${PANEL_ID} .qt-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#${PANEL_ID} .qt-circle-btn {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease;
+}
+#${PANEL_ID} .qt-circle-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+#${PANEL_ID} .qt-slider {
   -webkit-appearance: none;
   appearance: none;
-  width: 100%;
+  flex: 1;
   height: 4px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.28);
   outline: none;
   cursor: pointer;
 }
-#${PANEL_ID} .qt-custom-slider::-webkit-slider-thumb {
+#${PANEL_ID} .qt-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 14px;
@@ -96,13 +133,37 @@ function ensureStyle(): void {
   border-radius: 50%;
   background: #fff;
   cursor: pointer;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  transition: transform 0.12s ease;
 }
-#${PANEL_ID} .qt-custom-ticks {
-  display: flex;
-  justify-content: space-between;
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.65);
+#${PANEL_ID} .qt-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+#${PANEL_ID} .qt-pills {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+#${PANEL_ID} .qt-pill {
+  background: rgba(255, 255, 255, 0.1);
+  border: none;
+  border-radius: 16px;
+  color: #f1f1f1;
+  padding: 6px 0;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+#${PANEL_ID} .qt-pill:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+#${PANEL_ID} .qt-pill[aria-checked="true"] {
+  background: #fff;
+  color: #0f0f0f;
+  font-weight: 600;
 }
 `;
   (document.head ?? document.documentElement).appendChild(style);
@@ -134,6 +195,30 @@ function updateRootMenuReadout(): void {
   }
 }
 
+function updateSliderTrack(slider: HTMLInputElement, rate: number): void {
+  const pct = sliderPercent(rate);
+  slider.style.background = `linear-gradient(to right, #fff 0%, #fff ${pct}%, rgba(255,255,255,0.28) ${pct}%, rgba(255,255,255,0.28) 100%)`;
+}
+
+function syncPanelUI(rate: number): void {
+  const panel = document.getElementById(PANEL_ID);
+  if (!panel) return;
+
+  const readout = panel.querySelector<HTMLElement>('.qt-readout');
+  if (readout) readout.textContent = formatSliderLabel(rate);
+
+  const slider = panel.querySelector<HTMLInputElement>('.qt-slider');
+  if (slider) {
+    slider.value = String(rate);
+    updateSliderTrack(slider, rate);
+  }
+
+  panel.querySelectorAll<HTMLButtonElement>('.qt-pill').forEach((btn) => {
+    const val = Number(btn.dataset.speed);
+    btn.setAttribute('aria-checked', String(Math.abs(val - rate) < 0.01));
+  });
+}
+
 function applySpeed(speed: number): void {
   const clamped = clampSpeed(speed);
   preferredSpeed = clamped;
@@ -141,14 +226,8 @@ function applySpeed(speed: number): void {
   if (video && Math.abs(video.playbackRate - clamped) > 0.001) {
     video.playbackRate = clamped;
   }
+  syncPanelUI(clamped);
   updateRootMenuReadout();
-}
-
-function closeSettingsPopup(): void {
-  const settingsBtn = document.querySelector<HTMLButtonElement>('.ytp-settings-button');
-  if (settingsBtn?.getAttribute('aria-expanded') === 'true') {
-    settingsBtn.click();
-  }
 }
 
 function cleanupImmediately(): void {
@@ -178,7 +257,6 @@ function closeSpeedPanelAnimated(): void {
   if (!panel) return;
   const settingsMenu = panel.closest<HTMLElement>('.ytp-settings-menu');
 
-  // Slide speed panel out to right and root panel back in from left
   panel.classList.remove('qt-enter');
   if (rootPanel) {
     rootPanel.classList.remove('qt-slide-out-left');
@@ -199,74 +277,7 @@ function closeSpeedPanelAnimated(): void {
     }
     savedMenuWidth = '';
     savedMenuHeight = '';
-  }, 210);
-}
-
-function buildListContent(
-  menu: HTMLElement,
-  currentRate: number,
-  onSelect: (speed: number) => void,
-): void {
-  menu.innerHTML = '';
-  for (const speed of SPEEDS) {
-    const item = document.createElement('div');
-    item.className = 'ytp-menuitem';
-    item.setAttribute('role', 'menuitemradio');
-    item.setAttribute('tabindex', '0');
-    item.setAttribute('aria-checked', String(Math.abs(speed - currentRate) < 0.01));
-
-    const label = document.createElement('div');
-    label.className = 'ytp-menuitem-label';
-    label.textContent = formatReadout(speed);
-
-    item.append(label);
-
-    const handle = (e: Event): void => {
-      e.preventDefault();
-      e.stopPropagation();
-      onSelect(speed);
-    };
-
-    item.addEventListener('click', handle);
-    item.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') handle(e);
-    });
-
-    menu.append(item);
-  }
-}
-
-function buildCustomContent(menu: HTMLElement, currentRate: number): void {
-  menu.innerHTML = '';
-
-  const wrap = document.createElement('div');
-  wrap.className = 'qt-custom-wrap';
-
-  const readout = document.createElement('div');
-  readout.className = 'qt-custom-readout';
-  readout.textContent = `${Number(currentRate.toFixed(2))}x`;
-
-  const slider = document.createElement('input');
-  slider.type = 'range';
-  slider.className = 'qt-custom-slider';
-  slider.min = String(MIN_SPEED);
-  slider.max = String(MAX_SPEED);
-  slider.step = '0.05';
-  slider.value = String(currentRate);
-  slider.addEventListener('input', (e) => {
-    e.stopPropagation();
-    const val = Number(slider.value);
-    applySpeed(val);
-    readout.textContent = `${Number(val.toFixed(2))}x`;
-  });
-  slider.addEventListener('click', (e) => e.stopPropagation());
-
-  const ticks = document.createElement('div');
-  ticks.className = 'qt-custom-ticks';
-  ticks.innerHTML = '<span>0.25x</span><span>1x</span><span>2x</span><span>3x</span><span>4x</span>';
-
-  wrap.append(readout, slider, ticks);
-  menu.append(wrap);
+  }, 260);
 }
 
 function openSpeedPanel(settingsMenu: HTMLElement, titleText: string): void {
@@ -285,13 +296,11 @@ function openSpeedPanel(settingsMenu: HTMLElement, titleText: string): void {
   const video = getVideo();
   const currentRate = clampSpeed(video ? video.playbackRate : (preferredSpeed ?? 1));
 
-  let customMode = false;
-
   const panel = document.createElement('div');
   panel.id = PANEL_ID;
   panel.className = 'ytp-panel';
 
-  // Native YouTube header structure (.ytp-panel-header / .ytp-panel-back-button / .ytp-panel-title / .ytp-panel-options)
+  // Native YouTube panel header
   const header = document.createElement('div');
   header.className = 'ytp-panel-header';
 
@@ -299,75 +308,96 @@ function openSpeedPanel(settingsMenu: HTMLElement, titleText: string): void {
   backBtn.type = 'button';
   backBtn.className = 'ytp-button ytp-panel-back-button';
   backBtn.setAttribute('aria-label', 'Back');
+  backBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    closeSpeedPanelAnimated();
+  });
 
   const titleEl = document.createElement('span');
   titleEl.className = 'ytp-panel-title';
   titleEl.textContent = titleText || 'Playback speed';
 
-  const customBtn = document.createElement('button');
-  customBtn.type = 'button';
-  customBtn.className = 'ytp-button ytp-panel-options';
-  customBtn.textContent = 'Custom';
+  header.append(backBtn, titleEl);
 
-  const menu = document.createElement('div');
-  menu.className = 'ytp-panel-menu';
-  menu.setAttribute('role', 'menu');
+  // New YouTube Playback Speed layout: centered readout, - [slider] +, rounded preset pills
+  const body = document.createElement('div');
+  body.className = 'qt-body';
 
-  const listHeight = 360;
-  const customHeight = 160;
-  const panelWidth = 251;
+  const readout = document.createElement('div');
+  readout.className = 'qt-readout';
+  readout.textContent = formatSliderLabel(currentRate);
 
-  const renderList = (): void => {
-    customMode = false;
-    titleEl.textContent = titleText || 'Playback speed';
-    customBtn.style.display = '';
-    const rate = clampSpeed(getVideo()?.playbackRate ?? preferredSpeed ?? 1);
-    buildListContent(menu, rate, (speed) => {
+  const sliderRow = document.createElement('div');
+  sliderRow.className = 'qt-slider-row';
+
+  const decBtn = document.createElement('button');
+  decBtn.type = 'button';
+  decBtn.className = 'qt-circle-btn';
+  decBtn.textContent = '−';
+  decBtn.title = 'Decrease by 0.05x';
+  decBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const cur = getVideo()?.playbackRate ?? preferredSpeed ?? 1;
+    applySpeed(cur - 0.05);
+  });
+
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  slider.className = 'qt-slider';
+  slider.min = String(MIN_SPEED);
+  slider.max = String(MAX_SPEED);
+  slider.step = '0.05';
+  slider.value = String(currentRate);
+  updateSliderTrack(slider, currentRate);
+  slider.addEventListener('input', (e) => {
+    e.stopPropagation();
+    applySpeed(Number(slider.value));
+  });
+  slider.addEventListener('click', (e) => e.stopPropagation());
+
+  const incBtn = document.createElement('button');
+  incBtn.type = 'button';
+  incBtn.className = 'qt-circle-btn';
+  incBtn.textContent = '+';
+  incBtn.title = 'Increase by 0.05x';
+  incBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const cur = getVideo()?.playbackRate ?? preferredSpeed ?? 1;
+    applySpeed(cur + 0.05);
+  });
+
+  sliderRow.append(decBtn, slider, incBtn);
+
+  const pills = document.createElement('div');
+  pills.className = 'qt-pills';
+
+  for (const speed of PRESETS) {
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = 'qt-pill';
+    pill.dataset.speed = String(speed);
+    pill.textContent = formatPill(speed);
+    pill.setAttribute('aria-checked', String(Math.abs(speed - currentRate) < 0.01));
+    pill.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
       applySpeed(speed);
-      cleanupImmediately();
-      closeSettingsPopup();
     });
-    settingsMenu.style.width = `${panelWidth}px`;
-    settingsMenu.style.height = `${listHeight}px`;
-  };
+    pills.append(pill);
+  }
 
-  const renderCustom = (): void => {
-    customMode = true;
-    titleEl.textContent = 'Custom';
-    customBtn.style.display = 'none';
-    const rate = clampSpeed(getVideo()?.playbackRate ?? preferredSpeed ?? 1);
-    buildCustomContent(menu, rate);
-    settingsMenu.style.width = '280px';
-    settingsMenu.style.height = `${customHeight}px`;
-  };
-
-  backBtn.addEventListener('click', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (customMode) {
-      renderList();
-    } else {
-      closeSpeedPanelAnimated();
-    }
-  });
-
-  customBtn.addEventListener('click', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    renderCustom();
-  });
-
-  header.append(backBtn, titleEl, customBtn);
-  panel.append(header, menu);
+  body.append(readout, sliderRow, pills);
+  panel.append(header, body);
   popupContent.append(panel);
 
   if (rootPanel) {
     rootPanel.classList.add('qt-slide-panel');
   }
 
-  // Trigger native-like horizontal slide + smooth container resize on next frame
   requestAnimationFrame(() => {
-    renderList();
+    settingsMenu.style.width = '330px';
+    settingsMenu.style.height = '226px';
     if (rootPanel) {
       rootPanel.classList.add('qt-slide-out-left');
     }
