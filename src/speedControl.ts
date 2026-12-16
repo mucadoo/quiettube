@@ -13,6 +13,9 @@ export interface SpeedConfig {
   lastSpeed: number;
 }
 
+/** Seconds from the live edge that still count as "caught up" (matches YouTube's snap-back feel). */
+const LIVE_EDGE_TOLERANCE_SEC = 1.75;
+
 let active = false;
 let currentDefaultSpeed = 0;
 let preferredSpeed = 1;
@@ -23,6 +26,7 @@ let savedMenuHeight = '';
 let closeTimer: number | null = null;
 let saveTimer: number | null = null;
 let bezelTimer: number | null = null;
+let liveEdgeResetting = false;
 
 function getVideo(): HTMLVideoElement | null {
   return document.querySelector<HTMLVideoElement>('video.html5-main-video, video');
@@ -479,9 +483,67 @@ function currentTargetSpeed(): number {
   return currentDefaultSpeed > 0 ? currentDefaultSpeed : preferredSpeed;
 }
 
+function isLivePlayer(): boolean {
+  const player = document.querySelector('.html5-video-player');
+  if (player?.classList.contains('ytp-live')) return true;
+  return Boolean(document.querySelector('.ytp-live-badge, .ytp-live'));
+}
+
+function getLiveEdge(video: HTMLVideoElement): number | null {
+  try {
+    if (video.seekable.length > 0) {
+      return video.seekable.end(video.seekable.length - 1);
+    }
+    if (video.buffered.length > 0) {
+      return video.buffered.end(video.buffered.length - 1);
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function isAtLiveEdge(video: HTMLVideoElement): boolean {
+  if (!isLivePlayer()) return false;
+  const edge = getLiveEdge(video);
+  if (edge === null || !Number.isFinite(edge)) return false;
+  return edge - video.currentTime <= LIVE_EDGE_TOLERANCE_SEC;
+}
+
+/**
+ * Native YouTube resets playback speed to 1x once a livestream catch-up hits the live edge.
+ * QuietTube mirrors that so faster-than-live speeds don't keep pushing past LIVE.
+ */
+function maybeResetSpeedAtLiveEdge(): void {
+  const video = boundVideo;
+  if (!video || !active || liveEdgeResetting) return;
+  if (video.playbackRate <= 1.001) return;
+  if (!isAtLiveEdge(video)) return;
+
+  liveEdgeResetting = true;
+  try {
+    const edge = getLiveEdge(video);
+    if (edge !== null && edge - video.currentTime > 0.05) {
+      video.currentTime = edge;
+    }
+    applySpeed(1);
+    showSpeedBezel(1);
+  } finally {
+    liveEdgeResetting = false;
+  }
+}
+
 function onLoadedMetadata(): void {
   const video = boundVideo;
   if (!video) return;
+  // Don't re-apply a >1x preferred/default speed while already sitting on the live edge.
+  if (isAtLiveEdge(video)) {
+    if (Math.abs(video.playbackRate - 1) > 0.001) {
+      video.playbackRate = 1;
+    }
+    updateRootMenuReadout();
+    return;
+  }
   const target = currentTargetSpeed();
   if (Math.abs(video.playbackRate - target) > 0.001) {
     video.playbackRate = target;
@@ -494,6 +556,7 @@ function onRateChange(): void {
   const video = boundVideo;
   // Ignore resets during source loading (browsers reset the rate to 1 on load)
   if (!video || video.readyState < HTMLMediaElement.HAVE_METADATA) return;
+  if (liveEdgeResetting) return;
   // A fixed default speed is not "last selected", so only track in "Remember last" mode
   if (currentDefaultSpeed > 0) return;
 
@@ -506,20 +569,32 @@ function onRateChange(): void {
   persistLastSpeed(rate);
 }
 
+function onTimeUpdate(): void {
+  maybeResetSpeedAtLiveEdge();
+}
+
 function bindVideo(): void {
   const video = getVideo();
   if (boundVideo === video) return;
   if (boundVideo) {
     boundVideo.removeEventListener('loadedmetadata', onLoadedMetadata);
     boundVideo.removeEventListener('ratechange', onRateChange);
+    boundVideo.removeEventListener('timeupdate', onTimeUpdate);
   }
   boundVideo = video;
   if (boundVideo) {
     boundVideo.addEventListener('loadedmetadata', onLoadedMetadata);
     boundVideo.addEventListener('ratechange', onRateChange);
-    const target = currentTargetSpeed();
-    if (Math.abs(boundVideo.playbackRate - target) > 0.001) {
-      boundVideo.playbackRate = target;
+    boundVideo.addEventListener('timeupdate', onTimeUpdate);
+    if (isAtLiveEdge(boundVideo)) {
+      if (Math.abs(boundVideo.playbackRate - 1) > 0.001) {
+        boundVideo.playbackRate = 1;
+      }
+    } else {
+      const target = currentTargetSpeed();
+      if (Math.abs(boundVideo.playbackRate - target) > 0.001) {
+        boundVideo.playbackRate = target;
+      }
     }
   }
 }
@@ -607,6 +682,7 @@ export function configureSpeedControl(config: SpeedConfig): void {
     if (boundVideo) {
       boundVideo.removeEventListener('loadedmetadata', onLoadedMetadata);
       boundVideo.removeEventListener('ratechange', onRateChange);
+      boundVideo.removeEventListener('timeupdate', onTimeUpdate);
       boundVideo = null;
     }
   }
