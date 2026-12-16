@@ -13,7 +13,14 @@ export const HIDE_SELECTORS: Partial<Record<Feature, string[]>> = {
     'ytd-guide-entry-renderer:has(a[href="/shorts"])',
     'ytd-mini-guide-entry-renderer[aria-label="Shorts"]',
   ],
-  chips: ['ytd-feed-filter-chip-bar-renderer', '#chips-wrapper'],
+  chips: [
+    'ytd-feed-filter-chip-bar-renderer',
+    '#chips-wrapper',
+    // Custom feed editor panel that expands under the chip bar
+    '#selected-chip-content',
+    'ytd-feed-customization-form-view-model',
+    '.ytdFeedCustomizationFormViewModelHost',
+  ],
   mixes: [
     'ytd-rich-item-renderer:has(a[href*="start_radio=1"])',
     'ytd-compact-radio-renderer',
@@ -62,6 +69,10 @@ export const HIDE_SELECTORS: Partial<Record<Feature, string[]>> = {
 export const VISUAL_RULES: Partial<Record<Feature, string>> = {
   chips: `#frosted-glass.with-chipbar {
   height: 56px !important;
+  --ytd-chips-bar-dynamic-height: 0px !important;
+}
+ytd-feed-filter-chip-bar-renderer {
+  --ytd-chips-bar-dynamic-height: 0px !important;
 }
 ytd-rich-grid-renderer > #header {
   display: none !important;

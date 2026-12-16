@@ -2,6 +2,7 @@ import { loadSettings, type Feature, type Settings } from './shared';
 import { HIDE_SELECTORS, VISUAL_RULES } from './selectors';
 import { configureSpeedControl } from './speedControl';
 import { configurePlayerShortcuts } from './shortcuts';
+import { configureCustomFeedEditor } from './customFeedEditor';
 
 const STYLE_ID = 'quiettube-style';
 
@@ -85,6 +86,10 @@ function applySettings(settings: Settings): void {
       theaterShortcut: settings.theaterShortcut,
       fullscreenShortcut: settings.fullscreenShortcut,
     },
+  });
+  configureCustomFeedEditor({
+    enabled: settings.enabled,
+    hideChips: settings.enabled && settings.chips,
   });
 }
 
