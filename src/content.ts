@@ -78,17 +78,15 @@ ytd-continuation-item-renderer yt-loading-icon {
   display: none !important;
 }
 
-/* Synthetic skeleton row — cards participate in the same CSS grid as videos. */
-[data-quiettube-skeleton-row] {
-  display: contents !important;
-}
-
-.quiettube-skeleton-card {
+/* Synthetic skeletons — direct grid children of #contents (same cells as videos). */
+ytd-rich-grid-renderer > #contents > .quiettube-skeleton-card,
+.quiettube-skeleton-card[data-quiettube-skeleton] {
   box-sizing: border-box !important;
   width: 100% !important;
   min-width: 0 !important;
   max-width: none !important;
   margin: 0 !important;
+  align-self: start !important;
 }
 
 .quiettube-skeleton-card__thumb {

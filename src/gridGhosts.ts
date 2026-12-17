@@ -1,37 +1,32 @@
 /**
  * Fill empty rich-grid slots with QuietTube skeleton cards.
- * Inserted *before* the continuation sentinel so they share the same CSS grid
- * row as the last videos (continuation is full-width and would force a new row).
+ *
+ * Cards are inserted as *direct* children of the grid #contents (no wrapper),
+ * immediately before ytd-continuation-item-renderer, so they participate in the
+ * same CSS grid as videos and fill trailing empty columns.
  */
 
 export interface GridGhostsConfig {
   enabled: boolean;
-  /** Items per row; used to size/fill skeleton slots. */
   count: number;
 }
 
-const ROW_ATTR = 'data-quiettube-skeleton-row';
+const CARD_ATTR = 'data-quiettube-skeleton';
 const CARD_CLASS = 'quiettube-skeleton-card';
 
 let active = false;
 let columns = 4;
 let observer: MutationObserver | null = null;
 let scanScheduled = false;
-const rowByContinuation = new WeakMap<Element, HTMLElement>();
 
-function cleanupRow(continuation: Element): void {
-  const row = rowByContinuation.get(continuation);
-  if (row?.isConnected) row.remove();
-  rowByContinuation.delete(continuation);
-}
-
-function cleanupAllRows(): void {
-  document.querySelectorAll(`[${ROW_ATTR}]`).forEach((el) => el.remove());
+function isDisplayed(el: Element): boolean {
+  return el instanceof HTMLElement && getComputedStyle(el).display !== 'none';
 }
 
 function createCard(): HTMLElement {
   const card = document.createElement('div');
   card.className = CARD_CLASS;
+  card.setAttribute(CARD_ATTR, '1');
   card.setAttribute('aria-hidden', 'true');
   card.innerHTML = `
     <div class="${CARD_CLASS}__thumb"></div>
@@ -47,34 +42,106 @@ function createCard(): HTMLElement {
   return card;
 }
 
-function ensureSkeletonRow(continuation: Element): void {
-  if (!continuation.parentElement) return;
+function removeSkeletonsIn(parent: Element): void {
+  parent.querySelectorAll(`:scope > [${CARD_ATTR}]`).forEach((el) => el.remove());
+}
 
-  // One full row of skeletons placed before continuation: the first cards fill
-  // empty slots on the last video row; the rest wrap onto the next row.
-  const needed = columns;
-  let row = rowByContinuation.get(continuation);
+function cleanupAll(): void {
+  document.querySelectorAll(`[${CARD_ATTR}]`).forEach((el) => el.remove());
+}
 
-  if (!row || !row.isConnected) {
-    row = document.createElement('div');
-    row.setAttribute(ROW_ATTR, '1');
-    continuation.insertAdjacentElement('beforebegin', row);
-    rowByContinuation.set(continuation, row);
-  } else if (row.nextElementSibling !== continuation) {
-    continuation.insertAdjacentElement('beforebegin', row);
+/** Visible videos in the current grid run (after the last full-width break). */
+function countVideosInCurrentRun(contents: Element, continuation: Element): number {
+  let total = 0;
+
+  const reset = (): void => {
+    total = 0;
+  };
+
+  for (const child of contents.children) {
+    if (child === continuation) break;
+    if (child.hasAttribute(CARD_ATTR)) continue;
+
+    if (
+      child.tagName === 'YTD-RICH-SECTION-RENDERER' ||
+      child.tagName === 'YTD-RICH-GRID-GROUP' ||
+      child.tagName === 'YTD-CONTINUATION-ITEM-RENDERER'
+    ) {
+      reset();
+      continue;
+    }
+
+    if (child.tagName === 'YTD-RICH-ITEM-RENDERER') {
+      if (isDisplayed(child)) total += 1;
+      continue;
+    }
+
+    if (child.tagName === 'YTD-RICH-GRID-ROW') {
+      const rowContents = child.querySelector(':scope > #contents');
+      if (!rowContents) continue;
+      for (const el of rowContents.children) {
+        if (
+          el.tagName === 'YTD-RICH-SECTION-RENDERER' ||
+          el.tagName === 'YTD-RICH-GRID-GROUP'
+        ) {
+          reset();
+        } else if (el.tagName === 'YTD-RICH-ITEM-RENDERER' && isDisplayed(el)) {
+          total += 1;
+        }
+      }
+    }
   }
 
-  while (row.children.length < needed) row.append(createCard());
-  while (row.children.length > needed) row.lastElementChild?.remove();
+  return total;
+}
+
+/**
+ * Fill every empty slot on the last video row, then add a full extra skeleton
+ * row so loading always shows a complete items-per-row of placeholders.
+ */
+function skeletonCount(contents: Element, continuation: Element): number {
+  const videos = countVideosInCurrentRun(contents, continuation);
+  const rem = videos % columns;
+  const gap = rem === 0 ? 0 : columns - rem;
+  return gap + columns;
+}
+
+function ensureSkeletonsFor(continuation: Element): void {
+  const contents = continuation.parentElement;
+  if (!contents) return;
+
+  const needed = skeletonCount(contents, continuation);
+  const existing = [
+    ...contents.querySelectorAll(`:scope > [${CARD_ATTR}]`),
+  ] as HTMLElement[];
+
+  // Keep cards packed immediately before this continuation.
+  const frag = document.createDocumentFragment();
+  const cards: HTMLElement[] = existing.slice(0, needed);
+
+  while (cards.length < needed) cards.push(createCard());
+  for (const extra of existing.slice(needed)) extra.remove();
+
+  for (const card of cards) frag.append(card);
+  contents.insertBefore(frag, continuation);
 }
 
 function scanGrid(grid: Element): void {
   const contents = grid.querySelector(':scope > #contents');
   if (!contents) return;
 
-  contents.querySelectorAll(':scope > ytd-continuation-item-renderer').forEach((continuation) => {
-    ensureSkeletonRow(continuation);
-  });
+  // Drop orphans, then rebuild for each continuation.
+  const continuations = [
+    ...contents.querySelectorAll(':scope > ytd-continuation-item-renderer'),
+  ];
+  if (continuations.length === 0) {
+    removeSkeletonsIn(contents);
+    return;
+  }
+
+  // One skeleton pack before the last continuation (feed loading marker).
+  const continuation = continuations[continuations.length - 1]!;
+  ensureSkeletonsFor(continuation);
 }
 
 function scanAll(): void {
@@ -114,10 +181,13 @@ function onMutations(mutations: MutationRecord[]): void {
   for (const mutation of mutations) {
     for (const node of mutation.removedNodes) {
       if (!(node instanceof HTMLElement)) continue;
-      if (node.tagName === 'YTD-CONTINUATION-ITEM-RENDERER') cleanupRow(node);
-      else if (isGridRelated(node)) shouldScan = true;
+      // Ignore our own skeleton churn.
+      if (node.hasAttribute?.(CARD_ATTR)) continue;
+      if (isGridRelated(node)) shouldScan = true;
     }
     for (const node of mutation.addedNodes) {
+      if (!(node instanceof HTMLElement)) continue;
+      if (node.hasAttribute?.(CARD_ATTR)) continue;
       if (isGridRelated(node)) shouldScan = true;
     }
   }
@@ -143,7 +213,7 @@ export function configureGridGhosts(config: GridGhostsConfig): void {
   if (!next) {
     active = false;
     stopObserver();
-    cleanupAllRows();
+    cleanupAll();
     return;
   }
 
