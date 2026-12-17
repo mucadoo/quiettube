@@ -200,22 +200,19 @@ function applyCollapsedLayout(): void {
   }
 }
 
-function collapseCustomFeedEditor(): boolean {
-  if (isComposerProtected() && !getSelectedNamedCustomFeedChip()) {
-    // Still creating — only collapse if user left the composer intentionally via Esc
-    // after allowExpand was cleared by the caller.
-  }
-  if (isComposerProtected() && allowExpand) return false;
-  if (!hasCustomFeedEditor() && !isEditorVisiblyExpanded()) return false;
+function collapseCustomFeedEditor(force = false): boolean {
+  // Intentional dismiss (chip toggle / Esc) always clears the expand lock.
+  if (!force && isComposerProtected() && allowExpand) return false;
+  if (!force && !hasCustomFeedEditor() && !isEditorVisiblyExpanded()) return false;
   allowExpand = false;
   userCollapsed = true;
   ensureStyle();
   applyCollapsedLayout();
   window.setTimeout(() => {
-    if (userCollapsed && !isComposerProtected()) applyCollapsedLayout();
+    if (userCollapsed) applyCollapsedLayout();
   }, 50);
   window.setTimeout(() => {
-    if (userCollapsed && !isComposerProtected()) applyCollapsedLayout();
+    if (userCollapsed) applyCollapsedLayout();
   }, 250);
   return true;
 }
@@ -258,16 +255,22 @@ function observeChipBar(bar: HTMLElement): void {
   if (!observer) {
     observer = new MutationObserver(() => {
       if (!active || applying) return;
-      if (isComposerProtected()) {
-        // YouTube mounts the create form into #selected-chip-content — force visible.
-        if (userCollapsed || document.documentElement.classList.contains(COLLAPSED_CLASS)) {
+
+      // User dismissed a named-feed editor — keep it closed even if YouTube
+      // re-attributes the chip bar. Only yield for the create composer.
+      if (userCollapsed) {
+        const named = getSelectedNamedCustomFeedChip();
+        if (!named && hasCustomFeedEditor()) {
           userCollapsed = false;
           allowExpand = true;
           applyCollapsedLayout();
+          return;
         }
+        applyCollapsedLayout();
         return;
       }
-      if (userCollapsed) {
+
+      if (isComposerProtected()) {
         applyCollapsedLayout();
         return;
       }
@@ -332,8 +335,7 @@ function onKeyDown(e: KeyboardEvent): void {
   if (userCollapsed || !isEditorVisiblyExpanded()) return;
 
   // Esc dismisses create/edit too (clear protection first).
-  allowExpand = false;
-  if (collapseCustomFeedEditor()) {
+  if (collapseCustomFeedEditor(true)) {
     e.preventDefault();
     e.stopPropagation();
   }
@@ -374,16 +376,30 @@ function onDocumentClick(e: MouseEvent): void {
 
     const selected =
       chip.hasAttribute('selected') || chip.classList.contains('iron-selected');
+    const namedFeed =
+      !isCreateCustomFeedChip(chip) &&
+      Boolean(chipLabel(chip)) &&
+      chipLabel(chip) !== 'All';
 
-    if (selected && !more) {
-      if (userCollapsed) {
+    // Toggle editor on the already-selected custom feed chip.
+    if (selected && !more && namedFeed) {
+      if (userCollapsed || !isEditorVisiblyExpanded()) {
         expandCustomFeedEditor();
-        return;
+      } else {
+        collapseCustomFeedEditor(true);
+        // YouTube may re-open the panel after the same click — re-assert.
+        window.setTimeout(() => {
+          if (userCollapsed) applyCollapsedLayout();
+        }, 0);
+        window.setTimeout(() => {
+          if (userCollapsed) applyCollapsedLayout();
+        }, 120);
+        window.setTimeout(() => {
+          if (userCollapsed) applyCollapsedLayout();
+        }, 350);
       }
-      if (isEditorVisiblyExpanded() || hasCustomFeedEditor()) {
-        window.setTimeout(() => collapseCustomFeedEditor(), 0);
-        return;
-      }
+      window.setTimeout(ensureObserver, 300);
+      return;
     }
 
     if (!selected) {
