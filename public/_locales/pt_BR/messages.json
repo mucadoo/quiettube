@@ -110,6 +110,12 @@
   "feature_featuredShelves_description": {
     "message": "Remove prateleiras de marca como promos Premium e “Vídeos mais badalados”"
   },
+  "feature_surveys_label": {
+    "message": "Ocultar pesquisas de feedback"
+  },
+  "feature_surveys_description": {
+    "message": "Remove prompts no feed como “O que você achou deste vídeo?”"
+  },
   "feature_sidebar_label": {
     "message": "Ocultar recomendações da barra lateral"
   },

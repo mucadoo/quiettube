@@ -110,6 +110,12 @@
   "feature_featuredShelves_description": {
     "message": "Remove branded shelves like Premium promos and “Top hyped videos”"
   },
+  "feature_surveys_label": {
+    "message": "Hide feedback surveys"
+  },
+  "feature_surveys_description": {
+    "message": "Remove in-feed prompts like “What did you think of this video?”"
+  },
   "feature_sidebar_label": {
     "message": "Hide sidebar recommendations"
   },

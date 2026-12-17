@@ -110,6 +110,12 @@
   "feature_featuredShelves_description": {
     "message": "Retire les rayons de marque comme les promos Premium et « Vidéos les plus en vogue »"
   },
+  "feature_surveys_label": {
+    "message": "Masquer les sondages"
+  },
+  "feature_surveys_description": {
+    "message": "Supprime les prompts du fil comme « Qu’avez-vous pensé de cette vidéo ? »"
+  },
   "feature_sidebar_label": {
     "message": "Masquer les recommandations de la barre latérale"
   },

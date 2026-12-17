@@ -110,6 +110,12 @@
   "feature_featuredShelves_description": {
     "message": "Rimuove scaffali di marca come promo Premium e “Video più discussi”"
   },
+  "feature_surveys_label": {
+    "message": "Nascondi sondaggi di feedback"
+  },
+  "feature_surveys_description": {
+    "message": "Rimuove prompt nel feed come “Cosa ne pensi di questo video?”"
+  },
   "feature_sidebar_label": {
     "message": "Nascondi consigli nella barra laterale"
   },

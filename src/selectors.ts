@@ -43,6 +43,11 @@ export const HIDE_SELECTORS: Partial<Record<Feature, string[]>> = {
     'ytd-mealbar-promo-renderer',
     'yt-mealbar-promo-renderer',
   ],
+  surveys: [
+    'ytd-rich-section-renderer:has(ytd-inline-survey-renderer)',
+    'ytd-inline-survey-renderer',
+    'ytd-rating-survey-renderer',
+  ],
   sidebar: ['ytd-watch-flexy #related'],
   comments: ['ytd-watch-flexy #comments'],
   liveChat: ['ytd-live-chat-frame', '#chat-container', '#chat'],

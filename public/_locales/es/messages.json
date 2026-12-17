@@ -110,6 +110,12 @@
   "feature_featuredShelves_description": {
     "message": "Quita estantes de marca como promos Premium y “Vídeos más populares”"
   },
+  "feature_surveys_label": {
+    "message": "Ocultar encuestas de opinión"
+  },
+  "feature_surveys_description": {
+    "message": "Quita prompts del feed como “¿Qué te pareció este vídeo?”"
+  },
   "feature_sidebar_label": {
     "message": "Ocultar recomendaciones de la barra lateral"
   },

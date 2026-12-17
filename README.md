@@ -41,6 +41,7 @@ YouTube is engineered to keep you scrolling—endless home feeds, sidebar rabbit
 | **Hide custom feed editor** | Collapses the custom feed prompt panel by default | Off |
 | **Hide Mixes & playlists** | Hides auto-generated Mixes in feeds and sidebars | Off |
 | **Hide sponsored cards** | Removes promoted video cards and ad slots in feeds | Off |
+| **Hide feedback surveys** | Removes in-feed prompts like “What did you think of this video?” | Off |
 | **Hide sidebar** | Removes "Up next" and related videos on watch pages | Off |
 | **Hide comments** | Hides the entire comments section below videos | Off |
 | **Hide live chat** | Hides live chat and chat replay panels | Off |
