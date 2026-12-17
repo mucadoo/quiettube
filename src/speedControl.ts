@@ -271,7 +271,9 @@ function ensureStyle(): void {
   min-width: 34px;
   height: 28px;
   padding: 0 4px;
+  border: none;
   border-radius: 6px;
+  background: transparent;
   font-family: "YouTube Sans", "Roboto", Arial, sans-serif;
   font-size: 12px;
   font-weight: 500;
@@ -279,8 +281,13 @@ function ensureStyle(): void {
   font-variant-numeric: tabular-nums;
   color: #fff;
   opacity: 0.95;
-  pointer-events: none;
+  cursor: pointer;
   user-select: none;
+  transition: opacity 0.1s ease, background 0.1s ease;
+}
+#${BAR_ID} .qt-speed-bar-readout:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.1);
 }
 `;
   (document.head ?? document.documentElement).appendChild(style);
@@ -333,6 +340,13 @@ function stepBarSpeed(delta: number): void {
   const next = clampSpeed(cur + delta);
   applySpeed(next);
   showSpeedBezel(next);
+  updateSpeedBar();
+}
+
+function resetBarSpeed(): void {
+  bindVideo();
+  applySpeed(1);
+  showSpeedBezel(1);
   updateSpeedBar();
 }
 
@@ -400,9 +414,17 @@ function createSpeedBarCluster(): HTMLElement {
     stepBarSpeed(-BAR_STEP);
   });
 
-  const readout = document.createElement('span');
+  const readout = document.createElement('button');
+  readout.type = 'button';
   readout.className = 'qt-speed-bar-readout';
+  readout.setAttribute('aria-label', t('speedResetAria'));
+  readout.setAttribute('title', t('speedResetAria'));
   readout.textContent = formatBarReadout(preferredSpeed);
+  readout.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    resetBarSpeed();
+  });
 
   const inc = document.createElement('button');
   inc.type = 'button';

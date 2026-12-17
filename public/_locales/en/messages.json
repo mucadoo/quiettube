@@ -326,6 +326,9 @@
   "speedIncreaseAria": {
     "message": "Increase playback speed"
   },
+  "speedResetAria": {
+    "message": "Reset playback speed to 1x"
+  },
   "playbackSpeedAria": {
     "message": "Playback speed"
   },

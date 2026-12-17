@@ -326,6 +326,9 @@
   "speedIncreaseAria": {
     "message": "Aumenta velocità di riproduzione"
   },
+  "speedResetAria": {
+    "message": "Reimposta velocità a 1x"
+  },
   "playbackSpeedAria": {
     "message": "Velocità di riproduzione"
   },
