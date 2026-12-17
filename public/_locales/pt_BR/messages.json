@@ -20,6 +20,12 @@
   "modeShortcuts": {
     "message": "Atalhos"
   },
+  "modeSettings": {
+    "message": "Configurações"
+  },
+  "settingsBtnTitle": {
+    "message": "Configurações"
+  },
   "searchPlaceholder": {
     "message": "Buscar opções"
   },

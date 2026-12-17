@@ -21,10 +21,11 @@ import {
   type UiLocale,
 } from './i18n';
 
-type Mode = 'features' | 'shortcuts';
+type Mode = 'features' | 'shortcuts' | 'settings';
 
 let currentSettings: Settings = { ...DEFAULT_SETTINGS };
 let mode: Mode = 'features';
+let previousMode: Exclude<Mode, 'settings'> = 'features';
 let activeCategory: 'all' | Category = 'all';
 let searchQuery = '';
 let listeningFor: ShortcutAction | null = null;
@@ -35,10 +36,12 @@ const searchEl = document.getElementById('search') as HTMLInputElement;
 const masterToggleEl = document.getElementById('master-toggle') as HTMLInputElement;
 const masterToggleLabelEl = document.getElementById('master-toggle-label') as HTMLElement;
 const resetBtnEl = document.getElementById('reset-btn') as HTMLButtonElement;
+const settingsBtnEl = document.getElementById('settings-btn') as HTMLButtonElement;
 const defaultSpeedEl = document.getElementById('default-speed') as HTMLSelectElement;
 const defaultSpeedLabelEl = document.getElementById('default-speed-label') as HTMLElement;
 const featuresToolbarEl = document.getElementById('features-toolbar') as HTMLElement;
 const shortcutsPrefsEl = document.getElementById('shortcuts-prefs') as HTMLElement;
+const settingsPrefsEl = document.getElementById('settings-prefs') as HTMLElement;
 const shortcutsHintEl = document.getElementById('shortcuts-hint') as HTMLElement;
 const modeBarEl = document.getElementById('mode-bar') as HTMLElement;
 const languageLabelEl = document.getElementById('language-label') as HTMLElement;
@@ -56,6 +59,8 @@ function applyStaticI18n(): void {
   document.documentElement.lang = currentSettings.uiLanguage.replace('_', '-') || 'en';
   resetBtnEl.textContent = t('reset');
   masterToggleLabelEl.title = t('masterToggleTitle');
+  settingsBtnEl.title = t('settingsBtnTitle');
+  settingsBtnEl.setAttribute('aria-label', t('settingsBtnTitle'));
   modeBarEl.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
     const key = btn.dataset.mode === 'shortcuts' ? 'modeShortcuts' : 'modeFeatures';
     btn.textContent = t(key);
@@ -85,13 +90,19 @@ function syncChrome(): void {
   listEl.classList.toggle('paused', !currentSettings.enabled && mode === 'features');
   defaultSpeedEl.value = String(currentSettings.defaultSpeed);
 
+  const inSettings = mode === 'settings';
+  settingsBtnEl.classList.toggle('active', inSettings);
+  modeBarEl.classList.toggle('hidden', inSettings);
+
   modeBarEl.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.mode === mode);
+    btn.classList.toggle('active', !inSettings && btn.dataset.mode === mode);
   });
 
   featuresToolbarEl.classList.toggle('hidden', mode !== 'features');
   shortcutsPrefsEl.classList.toggle('hidden', mode !== 'shortcuts');
   shortcutsHintEl.classList.toggle('hidden', mode !== 'shortcuts');
+  settingsPrefsEl.classList.toggle('hidden', mode !== 'settings');
+  listEl.classList.toggle('hidden', mode === 'settings');
 }
 
 function stopListening(): void {
@@ -294,7 +305,7 @@ function render(): void {
   if (mode === 'features') {
     renderTabs();
     renderFeatures();
-  } else {
+  } else if (mode === 'shortcuts') {
     renderShortcuts();
   }
 }
@@ -304,10 +315,23 @@ async function init(): Promise<void> {
 
   modeBarEl.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      mode = (btn.dataset.mode as Mode) ?? 'features';
+      const next = (btn.dataset.mode as Exclude<Mode, 'settings'>) ?? 'features';
+      mode = next;
+      previousMode = next;
       listeningFor = null;
       render();
     });
+  });
+
+  settingsBtnEl.addEventListener('click', () => {
+    if (mode === 'settings') {
+      mode = previousMode;
+    } else {
+      if (mode === 'features' || mode === 'shortcuts') previousMode = mode;
+      listeningFor = null;
+      mode = 'settings';
+    }
+    render();
   });
 
   masterToggleEl.addEventListener('change', () => {

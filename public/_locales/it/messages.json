@@ -20,6 +20,12 @@
   "modeShortcuts": {
     "message": "Scorciatoie"
   },
+  "modeSettings": {
+    "message": "Impostazioni"
+  },
+  "settingsBtnTitle": {
+    "message": "Impostazioni"
+  },
   "searchPlaceholder": {
     "message": "Cerca opzioni"
   },

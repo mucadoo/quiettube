@@ -94,6 +94,37 @@
         text-decoration: underline;
       }
 
+      .icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        background: none;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        color: var(--muted);
+        cursor: pointer;
+      }
+
+      .icon-btn:hover {
+        color: var(--text);
+        background: var(--hover);
+      }
+
+      .icon-btn.active {
+        color: var(--text);
+        border-color: var(--border);
+        background: var(--bg-subtle);
+      }
+
+      .icon-btn svg {
+        width: 16px;
+        height: 16px;
+        fill: currentColor;
+      }
+
       .mode-bar {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -101,6 +132,10 @@
         padding: 8px 14px;
         border-bottom: 1px solid var(--border);
         background: var(--bg-subtle);
+      }
+
+      .mode-bar.hidden {
+        display: none;
       }
 
       .mode-btn {
@@ -204,6 +239,10 @@
 
       .list.paused {
         opacity: 0.45;
+      }
+
+      .list.hidden {
+        display: none;
       }
 
       .row {
@@ -373,6 +412,13 @@
       </div>
       <div class="topbar-actions">
         <button type="button" id="reset-btn" class="text-btn">Reset</button>
+        <button type="button" id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.2 7.2 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.57.22-1.11.53-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.77 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94L2.89 14.52a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.3.59.22l2.39-.96c.5.41 1.05.73 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.57-.22 1.11-.53 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.03-1.58ZM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2Z"
+            />
+          </svg>
+        </button>
         <label class="switch" id="master-toggle-label" title="Enable or pause QuietTube">
           <input type="checkbox" id="master-toggle" />
           <span class="track"></span>
@@ -416,7 +462,7 @@
       </label>
     </section>
 
-    <section class="prefs" id="language-prefs">
+    <section class="prefs hidden" id="settings-prefs">
       <label class="pref-row">
         <span class="pref-label" id="language-label">Language</span>
         <select id="ui-language" class="select"></select>

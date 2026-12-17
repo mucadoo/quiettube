@@ -20,6 +20,12 @@
   "modeShortcuts": {
     "message": "Atajos"
   },
+  "modeSettings": {
+    "message": "Ajustes"
+  },
+  "settingsBtnTitle": {
+    "message": "Ajustes"
+  },
   "searchPlaceholder": {
     "message": "Buscar opciones"
   },
