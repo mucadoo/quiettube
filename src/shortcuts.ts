@@ -12,29 +12,29 @@ const CAPTION_STYLE_ID = 'quiettube-caption-size-style';
 const CAPTION_SCALE_MIN = 0.5;
 const CAPTION_SCALE_MAX = 2.5;
 const CAPTION_SCALE_STEP = 0.1;
+/** ~1 frame at 30fps for frame step. */
+const FRAME_SECONDS = 1 / 30;
 
 let active = false;
 let captionScale = 1;
-let chords: ShortcutMap = {
-  speedDecreaseShortcut: SHORTCUT_ACTIONS.speedDecrease.defaultChord,
-  speedIncreaseShortcut: SHORTCUT_ACTIONS.speedIncrease.defaultChord,
-  captionsShortcut: SHORTCUT_ACTIONS.captions.defaultChord,
-  captionSizeIncreaseShortcut: SHORTCUT_ACTIONS.captionSizeIncrease.defaultChord,
-  captionSizeDecreaseShortcut: SHORTCUT_ACTIONS.captionSizeDecrease.defaultChord,
-  nextVideoShortcut: SHORTCUT_ACTIONS.nextVideo.defaultChord,
-  previousVideoShortcut: SHORTCUT_ACTIONS.previousVideo.defaultChord,
-  seekBackwardShortcut: SHORTCUT_ACTIONS.seekBackward.defaultChord,
-  seekForwardShortcut: SHORTCUT_ACTIONS.seekForward.defaultChord,
-  muteShortcut: SHORTCUT_ACTIONS.mute.defaultChord,
-  theaterShortcut: SHORTCUT_ACTIONS.theater.defaultChord,
-  fullscreenShortcut: SHORTCUT_ACTIONS.fullscreen.defaultChord,
-};
+let chords: ShortcutMap = Object.fromEntries(
+  (Object.keys(SHORTCUT_ACTIONS) as ShortcutAction[]).map((action) => [
+    SHORTCUT_ACTIONS[action].settingsKey,
+    SHORTCUT_ACTIONS[action].defaultChord,
+  ]),
+) as ShortcutMap;
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
   const tag = target.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+}
+
+function getVideo(): HTMLVideoElement | null {
+  return document.querySelector<HTMLVideoElement>(
+    '#movie_player video.html5-main-video, .html5-video-player video, video.html5-main-video, video',
+  );
 }
 
 function clickPlayerControl(selectors: string[]): boolean {
@@ -49,9 +49,54 @@ function clickPlayerControl(selectors: string[]): boolean {
 }
 
 function seekBy(seconds: number): void {
-  const video = document.querySelector<HTMLVideoElement>('video.html5-main-video, video');
+  const video = getVideo();
   if (!video) return;
-  video.currentTime = Math.max(0, video.currentTime + seconds);
+  video.currentTime = Math.max(0, Math.min(video.duration || Infinity, video.currentTime + seconds));
+}
+
+function stepFrame(direction: -1 | 1): void {
+  const video = getVideo();
+  if (!video || !video.paused) return;
+  seekBy(direction * FRAME_SECONDS);
+}
+
+function togglePlayPause(): void {
+  if (
+    clickPlayerControl([
+      'button.ytp-play-button',
+      '.ytp-chrome-controls .ytp-play-button',
+    ])
+  ) {
+    return;
+  }
+  const video = getVideo();
+  if (!video) return;
+  if (video.paused) void video.play();
+  else video.pause();
+}
+
+function seekChapter(direction: -1 | 1): void {
+  // Prefer YouTube chapter UI when present.
+  if (
+    clickPlayerControl(
+      direction < 0
+        ? [
+            'button.ytp-chapter-previous',
+            '.ytp-chapter-container button[aria-label*="previous" i]',
+          ]
+        : [
+            'button.ytp-chapter-next',
+            '.ytp-chapter-container button[aria-label*="next" i]',
+          ],
+    )
+  ) {
+    return;
+  }
+
+  // Fallback: jump ~10% like a coarse chapter skip when markers aren't exposed.
+  const video = getVideo();
+  if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
+  seekBy(direction * (video.duration * 0.1));
 }
 
 function applyCaptionScale(): void {
@@ -67,7 +112,6 @@ function applyCaptionScale(): void {
     return;
   }
 
-  // Scale YouTube's caption window without fighting its own layout too hard.
   style.textContent = `
 .caption-window, .ytp-caption-window-container .caption-window {
   transform: scale(${captionScale}) !important;
@@ -86,11 +130,76 @@ function adjustCaptionSize(delta: number): void {
 
 function runAction(action: ShortcutAction): void {
   switch (action) {
+    case 'playPause':
+      togglePlayPause();
+      break;
+    case 'seekBackward':
+      seekBy(-10);
+      break;
+    case 'seekForward':
+      seekBy(10);
+      break;
+    case 'previousVideo':
+      clickPlayerControl([
+        'a.ytp-prev-button',
+        'button.ytp-prev-button',
+        '.ytp-chrome-controls .ytp-prev-button',
+      ]);
+      break;
+    case 'nextVideo':
+      if (
+        !clickPlayerControl([
+          'a.ytp-next-button',
+          'button.ytp-next-button',
+          '.ytp-chrome-controls .ytp-next-button',
+        ])
+      ) {
+        document
+          .querySelector<HTMLElement>(
+            '.ytp-endscreen-content a, ytd-playlist-panel-video-renderer[selected] + ytd-playlist-panel-video-renderer a',
+          )
+          ?.click();
+      }
+      break;
+    case 'frameBack':
+      stepFrame(-1);
+      break;
+    case 'frameForward':
+      stepFrame(1);
+      break;
     case 'speedDecrease':
       handleSpeedShortcut(-0.25);
       break;
     case 'speedIncrease':
       handleSpeedShortcut(0.25);
+      break;
+    case 'chapterPrev':
+      seekChapter(-1);
+      break;
+    case 'chapterNext':
+      seekChapter(1);
+      break;
+    case 'fullscreen':
+      clickPlayerControl([
+        'button.ytp-fullscreen-button',
+        '.ytp-chrome-controls .ytp-fullscreen-button',
+      ]);
+      break;
+    case 'theater':
+      clickPlayerControl([
+        'button.ytp-size-button',
+        '.ytp-chrome-controls .ytp-size-button',
+      ]);
+      break;
+    case 'miniplayer':
+      clickPlayerControl([
+        'button.ytp-miniplayer-button',
+        '.ytp-chrome-controls .ytp-miniplayer-button',
+        'ytd-miniplayer[active] button',
+      ]);
+      break;
+    case 'mute':
+      clickPlayerControl(['button.ytp-mute-button', '.ytp-chrome-controls .ytp-mute-button']);
       break;
     case 'captions':
       clickPlayerControl([
@@ -103,46 +212,6 @@ function runAction(action: ShortcutAction): void {
       break;
     case 'captionSizeDecrease':
       adjustCaptionSize(-CAPTION_SCALE_STEP);
-      break;
-    case 'nextVideo':
-      if (
-        !clickPlayerControl([
-          'a.ytp-next-button',
-          'button.ytp-next-button',
-          '.ytp-chrome-controls .ytp-next-button',
-        ])
-      ) {
-        // Fallback: playlist / autoplay next link on the page
-        document.querySelector<HTMLElement>('.ytp-endscreen-content a, ytd-playlist-panel-video-renderer[selected] + ytd-playlist-panel-video-renderer a')?.click();
-      }
-      break;
-    case 'previousVideo':
-      clickPlayerControl([
-        'a.ytp-prev-button',
-        'button.ytp-prev-button',
-        '.ytp-chrome-controls .ytp-prev-button',
-      ]);
-      break;
-    case 'seekBackward':
-      seekBy(-10);
-      break;
-    case 'seekForward':
-      seekBy(10);
-      break;
-    case 'mute':
-      clickPlayerControl(['button.ytp-mute-button', '.ytp-chrome-controls .ytp-mute-button']);
-      break;
-    case 'theater':
-      clickPlayerControl([
-        'button.ytp-size-button',
-        '.ytp-chrome-controls .ytp-size-button',
-      ]);
-      break;
-    case 'fullscreen':
-      clickPlayerControl([
-        'button.ytp-fullscreen-button',
-        '.ytp-chrome-controls .ytp-fullscreen-button',
-      ]);
       break;
   }
 }
@@ -163,10 +232,6 @@ function matchingAction(e: KeyboardEvent): ShortcutAction | null {
     if (eventMatchesShortcut(e, 'Shift+,')) return 'speedDecrease';
     if (eventMatchesShortcut(e, 'Shift+.')) return 'speedIncrease';
   }
-
-  // YouTube accepts both =/+ and -/_ for caption sizing.
-  if (eventMatchesShortcut(e, '=') || eventMatchesShortcut(e, '+')) return 'captionSizeIncrease';
-  if (eventMatchesShortcut(e, '-') || eventMatchesShortcut(e, '_')) return 'captionSizeDecrease';
 
   return null;
 }

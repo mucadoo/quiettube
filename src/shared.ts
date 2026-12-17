@@ -123,79 +123,115 @@ export const FEATURES = {
 
 export type Feature = keyof typeof FEATURES;
 
-/** Remappable player actions (mostly YouTube’s multi-key chords + captions). */
+/** Remappable player actions — defaults match YouTube’s official shortcuts. */
 export const SHORTCUT_ACTIONS = {
-  speedDecrease: {
-    label: 'Slower',
-    description: 'Decrease playback speed by 0.25x',
-    defaultChord: 'Shift+,',
-    settingsKey: 'speedDecreaseShortcut',
-  },
-  speedIncrease: {
-    label: 'Faster',
-    description: 'Increase playback speed by 0.25x',
-    defaultChord: 'Shift+.',
-    settingsKey: 'speedIncreaseShortcut',
-  },
-  captions: {
-    label: 'Captions / subtitles',
-    description: 'Toggle captions on the current video',
-    defaultChord: 'C',
-    settingsKey: 'captionsShortcut',
-  },
-  captionSizeIncrease: {
-    label: 'Larger captions',
-    description: 'Increase caption font size (YouTube + / =)',
-    defaultChord: '=',
-    settingsKey: 'captionSizeIncreaseShortcut',
-  },
-  captionSizeDecrease: {
-    label: 'Smaller captions',
-    description: 'Decrease caption font size (YouTube − / _)',
-    defaultChord: '-',
-    settingsKey: 'captionSizeDecreaseShortcut',
-  },
-  nextVideo: {
-    label: 'Next video',
-    description: 'Jump to the next video in the queue / playlist',
-    defaultChord: 'Shift+N',
-    settingsKey: 'nextVideoShortcut',
-  },
-  previousVideo: {
-    label: 'Previous video',
-    description: 'Jump to the previous video in the queue / playlist',
-    defaultChord: 'Shift+P',
-    settingsKey: 'previousVideoShortcut',
+  playPause: {
+    label: 'Play / pause',
+    description: 'Toggle play/pause (YouTube K)',
+    defaultChord: 'K',
+    settingsKey: 'playPauseShortcut',
   },
   seekBackward: {
-    label: 'Seek backward',
+    label: 'Rewind 10 seconds',
     description: 'Skip backward 10 seconds (YouTube J)',
     defaultChord: 'J',
     settingsKey: 'seekBackwardShortcut',
   },
   seekForward: {
-    label: 'Seek forward',
+    label: 'Fast forward 10 seconds',
     description: 'Skip forward 10 seconds (YouTube L)',
     defaultChord: 'L',
     settingsKey: 'seekForwardShortcut',
   },
-  mute: {
-    label: 'Mute',
-    description: 'Toggle mute on the player',
-    defaultChord: 'M',
-    settingsKey: 'muteShortcut',
+  previousVideo: {
+    label: 'Previous video',
+    description: 'Previous video (YouTube Shift+P)',
+    defaultChord: 'Shift+P',
+    settingsKey: 'previousVideoShortcut',
   },
-  theater: {
-    label: 'Theater mode',
-    description: 'Toggle theater mode',
-    defaultChord: 'T',
-    settingsKey: 'theaterShortcut',
+  nextVideo: {
+    label: 'Next video',
+    description: 'Next video (YouTube Shift+N)',
+    defaultChord: 'Shift+N',
+    settingsKey: 'nextVideoShortcut',
+  },
+  frameBack: {
+    label: 'Previous frame',
+    description: 'Step one frame back while paused (YouTube ,)',
+    defaultChord: ',',
+    settingsKey: 'frameBackShortcut',
+  },
+  frameForward: {
+    label: 'Next frame',
+    description: 'Step one frame forward while paused (YouTube .)',
+    defaultChord: '.',
+    settingsKey: 'frameForwardShortcut',
+  },
+  speedDecrease: {
+    label: 'Decrease playback rate',
+    description: 'Slower by 0.25x (YouTube Shift+,)',
+    defaultChord: 'Shift+,',
+    settingsKey: 'speedDecreaseShortcut',
+  },
+  speedIncrease: {
+    label: 'Increase playback rate',
+    description: 'Faster by 0.25x (YouTube Shift+.)',
+    defaultChord: 'Shift+.',
+    settingsKey: 'speedIncreaseShortcut',
+  },
+  chapterPrev: {
+    label: 'Previous chapter',
+    description: 'Seek to previous chapter (YouTube Ctrl+←)',
+    defaultChord: 'Ctrl+ArrowLeft',
+    settingsKey: 'chapterPrevShortcut',
+  },
+  chapterNext: {
+    label: 'Next chapter',
+    description: 'Seek to next chapter (YouTube Ctrl+→)',
+    defaultChord: 'Ctrl+ArrowRight',
+    settingsKey: 'chapterNextShortcut',
   },
   fullscreen: {
     label: 'Fullscreen',
-    description: 'Toggle fullscreen',
+    description: 'Toggle full screen (YouTube F)',
     defaultChord: 'F',
     settingsKey: 'fullscreenShortcut',
+  },
+  theater: {
+    label: 'Theater mode',
+    description: 'Toggle theater mode (YouTube T)',
+    defaultChord: 'T',
+    settingsKey: 'theaterShortcut',
+  },
+  miniplayer: {
+    label: 'Miniplayer',
+    description: 'Toggle miniplayer (YouTube I)',
+    defaultChord: 'I',
+    settingsKey: 'miniplayerShortcut',
+  },
+  mute: {
+    label: 'Mute',
+    description: 'Toggle mute (YouTube M)',
+    defaultChord: 'M',
+    settingsKey: 'muteShortcut',
+  },
+  captions: {
+    label: 'Captions / subtitles',
+    description: 'Toggle captions on/off (YouTube C)',
+    defaultChord: 'C',
+    settingsKey: 'captionsShortcut',
+  },
+  captionSizeIncrease: {
+    label: 'Larger captions',
+    description: 'Increase caption font size (YouTube +)',
+    defaultChord: '+',
+    settingsKey: 'captionSizeIncreaseShortcut',
+  },
+  captionSizeDecrease: {
+    label: 'Smaller captions',
+    description: 'Decrease caption font size (YouTube −)',
+    defaultChord: '-',
+    settingsKey: 'captionSizeDecreaseShortcut',
   },
 } as const;
 
@@ -207,18 +243,24 @@ export type Settings = Record<Feature, boolean> & {
   itemsPerRow: number;
   defaultSpeed: number;
   lastSpeed: number;
+  playPauseShortcut: string;
+  seekBackwardShortcut: string;
+  seekForwardShortcut: string;
+  previousVideoShortcut: string;
+  nextVideoShortcut: string;
+  frameBackShortcut: string;
+  frameForwardShortcut: string;
   speedDecreaseShortcut: string;
   speedIncreaseShortcut: string;
+  chapterPrevShortcut: string;
+  chapterNextShortcut: string;
+  fullscreenShortcut: string;
+  theaterShortcut: string;
+  miniplayerShortcut: string;
+  muteShortcut: string;
   captionsShortcut: string;
   captionSizeIncreaseShortcut: string;
   captionSizeDecreaseShortcut: string;
-  nextVideoShortcut: string;
-  previousVideoShortcut: string;
-  seekBackwardShortcut: string;
-  seekForwardShortcut: string;
-  muteShortcut: string;
-  theaterShortcut: string;
-  fullscreenShortcut: string;
 };
 
 export const FEATURE_KEYS = Object.keys(FEATURES) as Feature[];
@@ -250,18 +292,24 @@ export const DEFAULT_SETTINGS: Settings = {
   itemsPerRow: 0,
   defaultSpeed: 0,
   lastSpeed: 1,
-  speedDecreaseShortcut: 'Shift+,',
-  speedIncreaseShortcut: 'Shift+.',
-  captionsShortcut: 'C',
-  captionSizeIncreaseShortcut: '=',
-  captionSizeDecreaseShortcut: '-',
-  nextVideoShortcut: 'Shift+N',
-  previousVideoShortcut: 'Shift+P',
+  playPauseShortcut: 'K',
   seekBackwardShortcut: 'J',
   seekForwardShortcut: 'L',
-  muteShortcut: 'M',
-  theaterShortcut: 'T',
+  previousVideoShortcut: 'Shift+P',
+  nextVideoShortcut: 'Shift+N',
+  frameBackShortcut: ',',
+  frameForwardShortcut: '.',
+  speedDecreaseShortcut: 'Shift+,',
+  speedIncreaseShortcut: 'Shift+.',
+  chapterPrevShortcut: 'Ctrl+ArrowLeft',
+  chapterNextShortcut: 'Ctrl+ArrowRight',
   fullscreenShortcut: 'F',
+  theaterShortcut: 'T',
+  miniplayerShortcut: 'I',
+  muteShortcut: 'M',
+  captionsShortcut: 'C',
+  captionSizeIncreaseShortcut: '+',
+  captionSizeDecreaseShortcut: '-',
 };
 
 /** Serialize a KeyboardEvent into a stable chord string for storage / matching. */
@@ -279,6 +327,7 @@ export function serializeShortcut(e: KeyboardEvent): string | null {
   // Keep caption-size punctuation as YouTube emits it (= / + / - / _)
   else if (e.key === '=' || e.key === '+' || e.key === '-' || e.key === '_') parts.push(e.key);
   else if (e.key.length === 1) parts.push(e.key.toUpperCase());
+  else if (e.key.startsWith('Arrow')) parts.push(e.key);
   else parts.push(e.code);
 
   return parts.join('+');
@@ -286,13 +335,23 @@ export function serializeShortcut(e: KeyboardEvent): string | null {
 
 export function eventMatchesShortcut(e: KeyboardEvent, chord: string): boolean {
   const serialized = serializeShortcut(e);
-  return serialized !== null && serialized === chord;
+  if (serialized !== null && serialized === chord) return true;
+  // Caption size: YouTube accepts both =/+ and -/_ on the same physical keys.
+  if (chord === '+' && serialized === '=') return true;
+  if (chord === '=' && serialized === '+') return true;
+  if (chord === '-' && serialized === '_') return true;
+  if (chord === '_' && serialized === '-') return true;
+  return false;
 }
 
 export function formatShortcutLabel(chord: string): string {
   return chord
     .replace(/^Shift\+,$/, 'Shift + ,')
     .replace(/^Shift\+\.$/, 'Shift + .')
+    .replace(/ArrowLeft/g, '←')
+    .replace(/ArrowRight/g, '→')
+    .replace(/ArrowUp/g, '↑')
+    .replace(/ArrowDown/g, '↓')
     .replace(/\+/g, ' + ');
 }
 
