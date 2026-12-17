@@ -15,13 +15,20 @@ const OPEN_CLASS = 'is-open';
 const CHECK_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z"></path></svg>`;
 const CHEVRON_SVG = `<svg class="yt-select__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5z"></path></svg>`;
 
-let openHandle: YtSelectHandle | null = null;
+type OpenState = { handle: YtSelectHandle; menu: HTMLElement; trigger: HTMLElement };
+
+let openState: OpenState | null = null;
 let docBound = false;
 
 function closeOpen(): void {
-  if (!openHandle) return;
-  openHandle.root.classList.remove(OPEN_CLASS);
-  openHandle = null;
+  if (!openState) return;
+  const { handle, menu, trigger } = openState;
+  handle.root.classList.remove(OPEN_CLASS);
+  trigger.setAttribute('aria-expanded', 'false');
+  menu.hidden = true;
+  menu.style.cssText = '';
+  // Keep menu in body but hidden so next open is cheap.
+  openState = null;
 }
 
 function ensureDocClose(): void {
@@ -30,8 +37,9 @@ function ensureDocClose(): void {
   document.addEventListener(
     'pointerdown',
     (e) => {
-      if (!openHandle) return;
-      if (openHandle.root.contains(e.target as Node)) return;
+      if (!openState) return;
+      const target = e.target as Node;
+      if (openState.handle.root.contains(target) || openState.menu.contains(target)) return;
       closeOpen();
     },
     true,
@@ -39,6 +47,45 @@ function ensureDocClose(): void {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeOpen();
   });
+  window.addEventListener('resize', () => closeOpen());
+}
+
+function positionFixedMenu(trigger: HTMLElement, menu: HTMLElement): void {
+  const margin = 8;
+  const gap = 4;
+  const rect = trigger.getBoundingClientRect();
+  const minWidth = Math.max(rect.width, 168);
+  const maxWidth = Math.min(280, window.innerWidth - margin * 2);
+  const width = Math.min(Math.max(minWidth, rect.width), maxWidth);
+
+  menu.hidden = false;
+  menu.style.position = 'fixed';
+  menu.style.zIndex = '1000';
+  menu.style.width = `${width}px`;
+  menu.style.maxHeight = 'none';
+  menu.style.visibility = 'hidden';
+  menu.style.top = '0';
+  menu.style.left = '0';
+
+  const fullHeight = menu.scrollHeight;
+  const spaceBelow = window.innerHeight - rect.bottom - margin - gap;
+  const spaceAbove = rect.top - margin - gap;
+  const openUp = spaceBelow < Math.min(fullHeight, 160) && spaceAbove > spaceBelow;
+  const available = Math.max(96, openUp ? spaceAbove : spaceBelow);
+  const height = Math.min(fullHeight, available, 240);
+
+  let left = rect.right - width;
+  left = Math.min(Math.max(margin, left), window.innerWidth - width - margin);
+
+  let top = openUp ? rect.top - gap - height : rect.bottom + gap;
+  top = Math.min(Math.max(margin, top), window.innerHeight - height - margin);
+
+  menu.style.top = `${top}px`;
+  menu.style.left = `${left}px`;
+  menu.style.right = 'auto';
+  menu.style.bottom = 'auto';
+  menu.style.maxHeight = `${height}px`;
+  menu.style.visibility = 'visible';
 }
 
 export function createYtSelect(config: {
@@ -71,14 +118,19 @@ export function createYtSelect(config: {
   const menu = document.createElement('div');
   menu.className = 'yt-select__menu';
   menu.setAttribute('role', 'listbox');
+  menu.hidden = true;
 
-  root.append(trigger, menu);
+  root.append(trigger);
+  // Render in document body with fixed positioning so it never grows the popup.
+  document.body.append(menu);
 
   const labelFor = (v: string): string =>
     options.find((o) => o.value === v)?.label ?? v;
 
   const syncTrigger = (): void => {
-    labelEl.textContent = labelFor(value);
+    const label = labelFor(value);
+    labelEl.textContent = label;
+    trigger.title = label;
   };
 
   const renderMenu = (): void => {
@@ -126,12 +178,8 @@ export function createYtSelect(config: {
     renderMenu();
     root.classList.add(OPEN_CLASS);
     trigger.setAttribute('aria-expanded', 'true');
-    openHandle = handle;
-
-    // Prefer opening upward when near the bottom of the popup.
-    const rect = trigger.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
-    root.classList.toggle('yt-select--up', spaceBelow < 180);
+    openState = { handle, menu, trigger };
+    positionFixedMenu(trigger, menu);
   };
 
   trigger.addEventListener('click', (e) => {
@@ -146,12 +194,18 @@ export function createYtSelect(config: {
       options = [...next];
       if (!options.some((o) => o.value === value) && options[0]) value = options[0].value;
       syncTrigger();
-      if (root.classList.contains(OPEN_CLASS)) renderMenu();
+      if (root.classList.contains(OPEN_CLASS)) {
+        renderMenu();
+        positionFixedMenu(trigger, menu);
+      }
     },
     setValue: (next) => {
       value = next;
       syncTrigger();
-      if (root.classList.contains(OPEN_CLASS)) renderMenu();
+      if (root.classList.contains(OPEN_CLASS)) {
+        renderMenu();
+        positionFixedMenu(trigger, menu);
+      }
     },
     getValue: () => value,
     setDisabled: (disabled) => {
@@ -162,6 +216,5 @@ export function createYtSelect(config: {
   };
 
   syncTrigger();
-  renderMenu();
   return handle;
 }
