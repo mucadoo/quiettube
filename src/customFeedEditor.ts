@@ -1,7 +1,7 @@
 /**
  * When a custom feed chip is selected, YouTube leaves the editor expanded and
- * often re-opens it on scroll. Collapse in place, keep the feed, free the
- * reserved chip-bar height, and re-apply if YouTube resurrects the panel.
+ * often re-opens it on scroll. Collapse in place for *existing* feeds, but never
+ * fight the "Custom feed" create composer (same DOM as the editor we hide).
  */
 
 const STYLE_ID = 'quiettube-custom-feed-style';
@@ -10,9 +10,9 @@ const COLLAPSED_CLASS = 'quiettube-custom-feed-collapsed';
 let active = false;
 let hideChips = false;
 let hideByDefault = false;
-/** User dismissed the editor for the current custom-feed selection. */
+/** User dismissed the editor for the current named custom-feed selection. */
 let userCollapsed = false;
-/** User explicitly re-opened the editor; don't auto-hide until they leave/collapse. */
+/** User explicitly opened create/edit; don't auto-hide until they leave/collapse. */
 let allowExpand = false;
 let observer: MutationObserver | null = null;
 let applying = false;
@@ -41,8 +41,50 @@ function getForm(): HTMLElement | null {
   );
 }
 
+function chipLabel(chip: Element): string {
+  return chip.querySelector('.ytChipShapeText')?.textContent?.trim() ?? '';
+}
+
+function isCreateCustomFeedChip(chip: Element): boolean {
+  const label = chipLabel(chip);
+  if (label === 'Custom feed') return true;
+  // "+" create chip YouTube marks with has-icon
+  return chip.hasAttribute('has-icon') && /custom\s*feed/i.test(label || 'custom feed');
+}
+
+function getSelectedFeedChips(): HTMLElement[] {
+  return [
+    ...document.querySelectorAll<HTMLElement>(
+      'ytd-feed-filter-chip-bar-renderer yt-chip-cloud-chip-renderer[selected], ytd-feed-filter-chip-bar-renderer yt-chip-cloud-chip-renderer.iron-selected',
+    ),
+  ];
+}
+
+/** A saved custom feed (e.g. "Book Corner"), not All / Custom feed. */
+function getSelectedNamedCustomFeedChip(): HTMLElement | null {
+  for (const chip of getSelectedFeedChips()) {
+    const label = chipLabel(chip);
+    if (!label || label === 'All' || label === 'Custom feed') continue;
+    if (isCreateCustomFeedChip(chip)) continue;
+    return chip;
+  }
+  return null;
+}
+
 function hasCustomFeedEditor(): boolean {
   return Boolean(getForm() || getSelectedChipContent()?.childElementCount);
+}
+
+/** Create composer or user-requested edit — must stay visible. */
+function isComposerProtected(): boolean {
+  if (allowExpand) return true;
+  if (!hasCustomFeedEditor()) return false;
+  // Form is open but no named feed chip is selected → creating a new feed.
+  if (!getSelectedNamedCustomFeedChip()) return true;
+  // Focus inside the textarea / form → actively editing.
+  const ae = document.activeElement;
+  if (ae instanceof HTMLElement && ae.closest('#selected-chip-content')) return true;
+  return false;
 }
 
 function isEditorVisiblyExpanded(): boolean {
@@ -131,7 +173,8 @@ function applyCollapsedLayout(): void {
 
     root.style.setProperty('--quiettube-chips-bar-height', height);
 
-    if (userCollapsed && !hideChips) {
+    // Never keep the create/edit composer collapsed.
+    if (userCollapsed && !hideChips && !isComposerProtected()) {
       root.classList.add(COLLAPSED_CLASS);
       if (bar) {
         bar.removeAttribute('has-selected-chip-content');
@@ -158,16 +201,21 @@ function applyCollapsedLayout(): void {
 }
 
 function collapseCustomFeedEditor(): boolean {
+  if (isComposerProtected() && !getSelectedNamedCustomFeedChip()) {
+    // Still creating — only collapse if user left the composer intentionally via Esc
+    // after allowExpand was cleared by the caller.
+  }
+  if (isComposerProtected() && allowExpand) return false;
   if (!hasCustomFeedEditor() && !isEditorVisiblyExpanded()) return false;
   allowExpand = false;
   userCollapsed = true;
   ensureStyle();
   applyCollapsedLayout();
   window.setTimeout(() => {
-    if (userCollapsed) applyCollapsedLayout();
+    if (userCollapsed && !isComposerProtected()) applyCollapsedLayout();
   }, 50);
   window.setTimeout(() => {
-    if (userCollapsed) applyCollapsedLayout();
+    if (userCollapsed && !isComposerProtected()) applyCollapsedLayout();
   }, 250);
   return true;
 }
@@ -178,14 +226,23 @@ function expandCustomFeedEditor(): void {
   applyCollapsedLayout();
 }
 
+/** Auto-hide only for an already-saved custom feed, never while creating. */
 function maybeAutoCollapse(): void {
   if (!active || hideChips || !hideByDefault || allowExpand) return;
+  if (isComposerProtected()) return;
+  if (!getSelectedNamedCustomFeedChip()) return;
   if (hasCustomFeedEditor() || isEditorVisiblyExpanded()) {
     collapseCustomFeedEditor();
   }
 }
 
 function resetIfLeftCustomFeed(): void {
+  if (isComposerProtected()) {
+    // Create/edit in progress — keep panel open.
+    userCollapsed = false;
+    applyCollapsedLayout();
+    return;
+  }
   if (hasCustomFeedEditor()) {
     if (userCollapsed) applyCollapsedLayout();
     else maybeAutoCollapse();
@@ -201,6 +258,15 @@ function observeChipBar(bar: HTMLElement): void {
   if (!observer) {
     observer = new MutationObserver(() => {
       if (!active || applying) return;
+      if (isComposerProtected()) {
+        // YouTube mounts the create form into #selected-chip-content — force visible.
+        if (userCollapsed || document.documentElement.classList.contains(COLLAPSED_CLASS)) {
+          userCollapsed = false;
+          allowExpand = true;
+          applyCollapsedLayout();
+        }
+        return;
+      }
       if (userCollapsed) {
         applyCollapsedLayout();
         return;
@@ -238,7 +304,7 @@ function ensureObserver(): void {
         window.clearInterval(attachTimer);
         attachTimer = null;
       }
-      if (userCollapsed) applyCollapsedLayout();
+      if (userCollapsed && !isComposerProtected()) applyCollapsedLayout();
       else maybeAutoCollapse();
     }
   }, 1000);
@@ -265,6 +331,8 @@ function onKeyDown(e: KeyboardEvent): void {
   if (isEditableTarget(e.target) && !inEditor) return;
   if (userCollapsed || !isEditorVisiblyExpanded()) return;
 
+  // Esc dismisses create/edit too (clear protection first).
+  allowExpand = false;
   if (collapseCustomFeedEditor()) {
     e.preventDefault();
     e.stopPropagation();
@@ -281,15 +349,31 @@ function onDocumentClick(e: MouseEvent): void {
     '.ytdFeedCustomizationFormViewModelSubmitButtonContainer button, button[aria-label="Update feed"]',
   );
   if (submit) {
-    window.setTimeout(() => collapseCustomFeedEditor(), 150);
+    // After create/update, collapse once YouTube selects the new named chip.
+    allowExpand = false;
+    window.setTimeout(() => {
+      if (getSelectedNamedCustomFeedChip()) collapseCustomFeedEditor();
+    }, 200);
     return;
   }
 
   const chip = target.closest('yt-chip-cloud-chip-renderer');
   if (chip) {
+    const more = target.closest('button[aria-label="More actions"]');
+
+    // Opening the create composer — never fight it.
+    if (isCreateCustomFeedChip(chip) && !more) {
+      expandCustomFeedEditor();
+      window.setTimeout(() => {
+        expandCustomFeedEditor();
+        ensureObserver();
+      }, 50);
+      window.setTimeout(ensureObserver, 300);
+      return;
+    }
+
     const selected =
       chip.hasAttribute('selected') || chip.classList.contains('iron-selected');
-    const more = target.closest('button[aria-label="More actions"]');
 
     if (selected && !more) {
       if (userCollapsed) {
@@ -303,6 +387,7 @@ function onDocumentClick(e: MouseEvent): void {
     }
 
     if (!selected) {
+      // Switching to All / Gaming / etc. leaves create mode.
       window.setTimeout(resetIfLeftCustomFeed, 150);
     } else {
       window.setTimeout(maybeAutoCollapse, 150);
@@ -314,6 +399,8 @@ function onDocumentClick(e: MouseEvent): void {
   if (userCollapsed) return;
   if (!isEditorVisiblyExpanded()) return;
   if (target.closest('#selected-chip-content')) return;
+  // Don't dismiss the create composer by clicking the empty feed area.
+  if (isComposerProtected() && !getSelectedNamedCustomFeedChip()) return;
 
   if (target.closest('ytd-rich-grid-renderer #contents, ytd-browse #contents')) {
     collapseCustomFeedEditor();
@@ -322,6 +409,7 @@ function onDocumentClick(e: MouseEvent): void {
 
 function onScroll(): void {
   if (!active || applying) return;
+  if (isComposerProtected()) return;
   if (userCollapsed) {
     applyCollapsedLayout();
     return;
@@ -352,7 +440,7 @@ export function configureCustomFeedEditor(config: {
       document.addEventListener('scroll', onScroll, true);
       ensureObserver();
     }
-    if (userCollapsed) applyCollapsedLayout();
+    if (userCollapsed && !isComposerProtected()) applyCollapsedLayout();
     else maybeAutoCollapse();
   } else if (active) {
     active = false;
