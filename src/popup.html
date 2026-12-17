@@ -82,6 +82,7 @@
       html[data-theme='system'] {
         --yt-bg: #ffffff;
         --yt-raised: #ffffff;
+        --yt-menu: #ffffff;
         --yt-chip: #f2f2f2;
         --yt-chip-hover: #e5e5e5;
         --yt-hover: rgba(0, 0, 0, 0.05);
@@ -103,6 +104,7 @@
       html[data-theme='dark'] {
         --yt-bg: #0f0f0f;
         --yt-raised: #212121;
+        --yt-menu: #282828;
         --yt-chip: rgba(255, 255, 255, 0.1);
         --yt-chip-hover: rgba(255, 255, 255, 0.2);
         --yt-hover: rgba(255, 255, 255, 0.1);
@@ -123,6 +125,7 @@
         html[data-theme='system'] {
           --yt-bg: #0f0f0f;
           --yt-raised: #212121;
+          --yt-menu: #282828;
           --yt-chip: rgba(255, 255, 255, 0.1);
           --yt-chip-hover: rgba(255, 255, 255, 0.2);
           --yt-hover: rgba(255, 255, 255, 0.1);
@@ -480,12 +483,15 @@
       }
 
       .prefs {
+        position: relative;
+        z-index: 2;
         border-top: 1px solid var(--yt-border);
         background: var(--yt-raised);
         padding: 10px var(--pad-x);
         display: flex;
         flex-direction: column;
         gap: 10px;
+        overflow: visible;
       }
 
       .prefs.hidden {
@@ -505,30 +511,134 @@
         font-weight: 500;
       }
 
-      .select {
-        appearance: none;
-        background-color: var(--yt-chip);
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='%23606060'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
-        background-repeat: no-repeat;
-        background-position: right 8px center;
-        color: var(--yt-text);
+      /* YouTube-style custom select (native <select> popups ignore theme colors) */
+      .yt-select {
+        position: relative;
+        flex: 0 1 auto;
+        max-width: 62%;
+      }
+
+      .yt-select.is-disabled {
+        opacity: 0.45;
+        pointer-events: none;
+      }
+
+      .yt-select__trigger {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        max-width: 100%;
+        background: var(--yt-chip);
         border: none;
         border-radius: var(--yt-radius-chip);
-        padding: 6px 28px 6px 10px;
+        padding: 6px 8px 6px 10px;
+        color: var(--yt-text);
         font-family: inherit;
         font-size: inherit;
         font-weight: 500;
-        outline: none;
+        line-height: 1.3;
         cursor: pointer;
-        max-width: 58%;
       }
 
-      .select:hover {
-        background-color: var(--yt-chip-hover);
+      .yt-select__trigger:hover {
+        background: var(--yt-chip-hover);
       }
 
-      .select:focus {
-        box-shadow: inset 0 0 0 1px var(--yt-cta);
+      .yt-select.is-open .yt-select__trigger {
+        background: var(--yt-chip-hover);
+      }
+
+      .yt-select__value {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .yt-select__chevron {
+        flex: 0 0 auto;
+        width: 18px;
+        height: 18px;
+        fill: var(--yt-text-secondary);
+      }
+
+      .yt-select__menu {
+        display: none;
+        position: absolute;
+        top: calc(100% + 4px);
+        right: 0;
+        z-index: 50;
+        min-width: max(100%, 168px);
+        max-width: min(260px, 90vw);
+        max-height: 220px;
+        overflow-y: auto;
+        padding: 8px 0;
+        background: var(--yt-menu);
+        border: 1px solid var(--yt-border);
+        border-radius: 12px;
+        box-shadow: 0 4px 32px rgba(0, 0, 0, 0.28);
+      }
+
+      .yt-select--up .yt-select__menu {
+        top: auto;
+        bottom: calc(100% + 4px);
+      }
+
+      .yt-select.is-open .yt-select__menu {
+        display: block;
+      }
+
+      .yt-select__option {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        min-height: 36px;
+        padding: 0 12px 0 8px;
+        background: transparent;
+        border: none;
+        color: var(--yt-text);
+        font-family: inherit;
+        font-size: inherit;
+        font-weight: 400;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .yt-select__option:hover {
+        background: var(--yt-hover);
+      }
+
+      .yt-select__check {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        flex: 0 0 auto;
+        color: var(--yt-text);
+        opacity: 0;
+      }
+
+      .yt-select__option.is-selected .yt-select__check {
+        opacity: 1;
+      }
+
+      .yt-select__check svg {
+        width: 20px;
+        height: 20px;
+        fill: currentColor;
+      }
+
+      .yt-select__option-label {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .row .yt-select {
+        max-width: 48%;
       }
 
       .shortcut-btn {
@@ -620,46 +730,25 @@
     <main class="list" id="list"></main>
 
     <section class="prefs hidden" id="shortcuts-prefs">
-      <label class="pref-row">
+      <div class="pref-row">
         <span class="pref-label" id="default-speed-label">Default speed</span>
-        <select id="default-speed" class="select">
-          <option value="0">Remember last</option>
-          <option value="0.5">0.5x</option>
-          <option value="0.75">0.75x</option>
-          <option value="1">1x (Normal)</option>
-          <option value="1.25">1.25x</option>
-          <option value="1.5">1.5x</option>
-          <option value="1.75">1.75x</option>
-          <option value="2">2x</option>
-          <option value="2.5">2.5x</option>
-          <option value="3">3x</option>
-          <option value="3.5">3.5x</option>
-          <option value="4">4x</option>
-        </select>
-      </label>
+        <div id="default-speed"></div>
+      </div>
     </section>
 
     <section class="prefs hidden" id="settings-prefs">
-      <label class="pref-row">
+      <div class="pref-row">
         <span class="pref-label" id="language-label">Language</span>
-        <select id="ui-language" class="select"></select>
-      </label>
-      <label class="pref-row">
+        <div id="ui-language"></div>
+      </div>
+      <div class="pref-row">
         <span class="pref-label" id="theme-label">Appearance</span>
-        <select id="ui-theme" class="select">
-          <option value="system">System</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-        </select>
-      </label>
-      <label class="pref-row">
+        <div id="ui-theme"></div>
+      </div>
+      <div class="pref-row">
         <span class="pref-label" id="popup-size-label">Popup size</span>
-        <select id="popup-size" class="select">
-          <option value="compact">Compact</option>
-          <option value="comfortable">Comfortable</option>
-          <option value="roomy">Roomy</option>
-        </select>
-      </label>
+        <div id="popup-size"></div>
+      </div>
     </section>
 
     <script type="module" src="./popup.ts"></script>
