@@ -70,6 +70,7 @@ function applySettings(settings: Settings): void {
   applyCss(buildCss(settings));
   configureSpeedControl({
     enabled: settings.enabled && settings.speedControl,
+    showBarButtons: settings.enabled && settings.speedBarButtons,
     defaultSpeed: settings.defaultSpeed,
     lastSpeed: settings.lastSpeed,
   });

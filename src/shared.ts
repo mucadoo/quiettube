@@ -89,6 +89,11 @@ export const FEATURES = {
     description: 'Unlock 0.25x–4x inside YouTube’s native Playback speed menu',
     category: 'watch',
   },
+  speedBarButtons: {
+    label: 'Speed buttons on player bar',
+    description: 'Add decrease / increase speed controls to the bottom player bar',
+    category: 'watch',
+  },
   notifications: {
     label: 'Hide notifications bell',
     description: 'Remove the notification icon from the top bar',
@@ -283,6 +288,7 @@ export const DEFAULT_SETTINGS: Settings = {
   merch: false,
   description: false,
   speedControl: false,
+  speedBarButtons: false,
   notifications: false,
   createButton: false,
   voiceSearch: false,

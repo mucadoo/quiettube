@@ -1,14 +1,18 @@
 const PANEL_ID = 'quiettube-speed-panel';
 const STYLE_ID = 'quiettube-speed-menu-style';
 const BEZEL_ID = 'quiettube-speed-bezel';
+const BAR_ID = 'quiettube-speed-bar';
 const PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 const MIN_SPEED = 0.25;
 const MAX_SPEED = 4;
+const BAR_STEP = 0.25;
 
 const SPEED_TITLE_RE = /playback\s*speed|velocidade|velocidad|vitesse|wiedergabegeschwindigkeit/i;
 
 export interface SpeedConfig {
   enabled: boolean;
+  /** Inject − / + controls into the bottom chrome bar. */
+  showBarButtons: boolean;
   defaultSpeed: number; // 0 = remember lastSpeed, >0 = fixed default
   lastSpeed: number;
 }
@@ -17,6 +21,7 @@ export interface SpeedConfig {
 const LIVE_EDGE_TOLERANCE_SEC = 1.75;
 
 let active = false;
+let showBarButtons = false;
 let currentDefaultSpeed = 0;
 let preferredSpeed = 1;
 let boundVideo: HTMLVideoElement | null = null;
@@ -27,6 +32,8 @@ let closeTimer: number | null = null;
 let saveTimer: number | null = null;
 let bezelTimer: number | null = null;
 let liveEdgeResetting = false;
+let barObserver: MutationObserver | null = null;
+let barInjectTimer: number | null = null;
 
 function getVideo(): HTMLVideoElement | null {
   return document.querySelector<HTMLVideoElement>('video.html5-main-video, video');
@@ -214,8 +221,152 @@ function ensureStyle(): void {
   font-variant-numeric: tabular-nums;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
 }
+#${BAR_ID} {
+  display: inline-flex;
+  align-items: stretch;
+  height: 100%;
+  vertical-align: top;
+}
+#${BAR_ID} .ytp-button {
+  float: none;
+}
+#${BAR_ID} .qt-speed-bar-readout.ytp-button {
+  width: auto;
+  min-width: 40px;
+  padding: 0 2px;
+  font-family: "YouTube Sans", Roboto, Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  pointer-events: none;
+}
 `;
   (document.head ?? document.documentElement).appendChild(style);
+}
+
+function ytpSvgIcon(pathD: string): string {
+  return `<svg height="100%" version="1.1" viewBox="0 0 36 36" width="100%" aria-hidden="true"><path d="${pathD}" fill="#fff"></path></svg>`;
+}
+
+/** Matches YouTube chrome icon weight (36×36 viewBox). */
+const ICON_DECREASE =
+  'M11 17h14v2H11z';
+const ICON_INCREASE =
+  'M17 11h2v6h6v2h-6v6h-2v-6H11v-2h6z';
+
+function formatBarReadout(speed: number): string {
+  const rounded = Math.round(speed * 100) / 100;
+  return rounded === 1 ? '1x' : `${rounded}x`;
+}
+
+function updateSpeedBar(): void {
+  const readout = document.querySelector<HTMLElement>(`#${BAR_ID} .qt-speed-bar-readout`);
+  if (!readout) return;
+  const rate = getVideo()?.playbackRate ?? preferredSpeed;
+  readout.textContent = formatBarReadout(rate);
+}
+
+function stepBarSpeed(delta: number): void {
+  bindVideo();
+  const cur = getVideo()?.playbackRate ?? preferredSpeed;
+  const next = clampSpeed(cur + delta);
+  applySpeed(next);
+  showSpeedBezel(next);
+  updateSpeedBar();
+}
+
+function removeSpeedBar(): void {
+  document.getElementById(BAR_ID)?.remove();
+  barObserver?.disconnect();
+  barObserver = null;
+  if (barInjectTimer !== null) {
+    window.clearTimeout(barInjectTimer);
+    barInjectTimer = null;
+  }
+}
+
+function createSpeedBarButton(kind: 'dec' | 'inc' | 'readout'): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'ytp-button';
+  if (kind === 'readout') {
+    btn.classList.add('qt-speed-bar-readout');
+    btn.tabIndex = -1;
+    btn.setAttribute('aria-hidden', 'true');
+    btn.textContent = formatBarReadout(preferredSpeed);
+    return btn;
+  }
+  btn.classList.add('qt-speed-bar-btn');
+  if (kind === 'dec') {
+    btn.dataset.qtSpeed = 'dec';
+    btn.setAttribute('aria-label', 'Decrease playback speed');
+    btn.setAttribute('title', 'Decrease playback speed');
+    btn.innerHTML = ytpSvgIcon(ICON_DECREASE);
+  } else {
+    btn.dataset.qtSpeed = 'inc';
+    btn.setAttribute('aria-label', 'Increase playback speed');
+    btn.setAttribute('title', 'Increase playback speed');
+    btn.innerHTML = ytpSvgIcon(ICON_INCREASE);
+  }
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    stepBarSpeed(kind === 'dec' ? -BAR_STEP : BAR_STEP);
+  });
+  return btn;
+}
+
+function injectSpeedBar(): void {
+  if (!showBarButtons) {
+    removeSpeedBar();
+    return;
+  }
+  ensureStyle();
+
+  const existing = document.getElementById(BAR_ID);
+  if (existing) {
+    updateSpeedBar();
+    return;
+  }
+
+  const right =
+    document.querySelector<HTMLElement>('.ytp-chrome-controls .ytp-right-controls') ??
+    document.querySelector<HTMLElement>('.ytp-right-controls');
+  if (!right) return;
+
+  const wrap = document.createElement('div');
+  wrap.id = BAR_ID;
+  wrap.append(
+    createSpeedBarButton('dec'),
+    createSpeedBarButton('readout'),
+    createSpeedBarButton('inc'),
+  );
+
+  const settingsBtn = right.querySelector('.ytp-settings-button');
+  if (settingsBtn) right.insertBefore(wrap, settingsBtn);
+  else right.append(wrap);
+
+  updateSpeedBar();
+}
+
+function scheduleInjectSpeedBar(): void {
+  if (!showBarButtons) return;
+  if (barInjectTimer !== null) return;
+  barInjectTimer = window.setTimeout(() => {
+    barInjectTimer = null;
+    injectSpeedBar();
+  }, 100);
+}
+
+function ensureBarObserver(): void {
+  if (barObserver || !showBarButtons) return;
+  barObserver = new MutationObserver(() => {
+    if (!showBarButtons) return;
+    if (!document.getElementById(BAR_ID)) scheduleInjectSpeedBar();
+  });
+  barObserver.observe(document.documentElement, { childList: true, subtree: true });
 }
 
 function showSpeedBezel(speed: number): void {
@@ -292,6 +443,7 @@ function syncPanelUI(rate: number): void {
     const val = Number(btn.dataset.speed);
     btn.setAttribute('aria-checked', String(Math.abs(val - rate) < 0.01));
   });
+  updateSpeedBar();
 }
 
 function applySpeed(speed: number, save = true): void {
@@ -303,6 +455,7 @@ function applySpeed(speed: number, save = true): void {
   }
   syncPanelUI(clamped);
   updateRootMenuReadout();
+  updateSpeedBar();
   if (save) persistLastSpeed(clamped);
 }
 
@@ -645,45 +798,68 @@ function onDocumentClick(e: MouseEvent): void {
 function onNavigate(): void {
   cleanupImmediately();
   bindVideo();
+  scheduleInjectSpeedBar();
+}
+
+function startSpeedEngine(targetSpeed: number): void {
+  ensureStyle();
+  preferredSpeed = targetSpeed;
+  bindVideo();
+  window.addEventListener('yt-navigate-finish', onNavigate);
+  document.addEventListener('click', onDocumentClick, true);
+  applySpeed(targetSpeed, false);
+}
+
+function stopSpeedEngine(): void {
+  window.removeEventListener('yt-navigate-finish', onNavigate);
+  document.removeEventListener('click', onDocumentClick, true);
+  cleanupImmediately();
+  removeSpeedBar();
+  document.getElementById(BEZEL_ID)?.remove();
+  document.getElementById(STYLE_ID)?.remove();
+  if (bezelTimer !== null) {
+    window.clearTimeout(bezelTimer);
+    bezelTimer = null;
+  }
+  if (boundVideo) {
+    boundVideo.removeEventListener('loadedmetadata', onLoadedMetadata);
+    boundVideo.removeEventListener('ratechange', onRateChange);
+    boundVideo.removeEventListener('timeupdate', onTimeUpdate);
+    boundVideo = null;
+  }
 }
 
 export function configureSpeedControl(config: SpeedConfig): void {
   const prevDefault = currentDefaultSpeed;
+  const wasMenuActive = active;
+  const wasBar = showBarButtons;
+  const engineWasRunning = wasMenuActive || wasBar;
+
   currentDefaultSpeed = config.defaultSpeed;
+  showBarButtons = config.showBarButtons;
+  active = config.enabled;
+
   const targetSpeed = clampSpeed(config.defaultSpeed > 0 ? config.defaultSpeed : config.lastSpeed);
+  const needEngine = config.enabled || config.showBarButtons;
 
-  if (config.enabled) {
-    const wasActive = active;
-    active = true;
+  if (needEngine && !engineWasRunning) {
+    startSpeedEngine(targetSpeed);
+  } else if (needEngine && engineWasRunning) {
+    preferredSpeed = targetSpeed;
     ensureStyle();
-
-    if (!wasActive) {
-      preferredSpeed = targetSpeed;
-      bindVideo();
-      window.addEventListener('yt-navigate-finish', onNavigate);
-      document.addEventListener('click', onDocumentClick, true);
-      applySpeed(targetSpeed, false);
-    } else if (prevDefault !== config.defaultSpeed && config.defaultSpeed > 0) {
+    bindVideo();
+    if (config.enabled && prevDefault !== config.defaultSpeed && config.defaultSpeed > 0) {
       applySpeed(config.defaultSpeed, false);
-    } else {
-      preferredSpeed = targetSpeed;
     }
-  } else if (active) {
-    active = false;
-    window.removeEventListener('yt-navigate-finish', onNavigate);
-    document.removeEventListener('click', onDocumentClick, true);
-    cleanupImmediately();
-    document.getElementById(BEZEL_ID)?.remove();
-    document.getElementById(STYLE_ID)?.remove();
-    if (bezelTimer !== null) {
-      window.clearTimeout(bezelTimer);
-      bezelTimer = null;
-    }
-    if (boundVideo) {
-      boundVideo.removeEventListener('loadedmetadata', onLoadedMetadata);
-      boundVideo.removeEventListener('ratechange', onRateChange);
-      boundVideo.removeEventListener('timeupdate', onTimeUpdate);
-      boundVideo = null;
-    }
+  } else if (!needEngine && engineWasRunning) {
+    stopSpeedEngine();
+    return;
+  }
+
+  if (config.showBarButtons) {
+    ensureBarObserver();
+    injectSpeedBar();
+  } else {
+    removeSpeedBar();
   }
 }
