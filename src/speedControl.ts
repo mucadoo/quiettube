@@ -743,9 +743,13 @@ function currentTargetSpeed(): number {
 }
 
 function isLivePlayer(): boolean {
-  const player = document.querySelector('.html5-video-player');
-  if (player?.classList.contains('ytp-live')) return true;
-  return Boolean(document.querySelector('.ytp-live-badge, .ytp-live'));
+  // Only the active player — a page-wide `.ytp-live` query false-positives on VODs.
+  const player =
+    document.querySelector<HTMLElement>('#movie_player') ??
+    document.querySelector<HTMLElement>('.html5-video-player');
+  if (!player) return false;
+  if (player.classList.contains('ytp-live')) return true;
+  return Boolean(player.querySelector('.ytp-live-badge'));
 }
 
 function getLiveEdge(video: HTMLVideoElement): number | null {
@@ -762,8 +766,17 @@ function getLiveEdge(video: HTMLVideoElement): number | null {
   return null;
 }
 
+function isFiniteVodNearEnd(video: HTMLVideoElement): boolean {
+  if (video.ended) return true;
+  const { duration, currentTime } = video;
+  if (!Number.isFinite(duration) || duration <= 0) return false;
+  return duration - currentTime <= 2;
+}
+
 function isAtLiveEdge(video: HTMLVideoElement): boolean {
   if (!isLivePlayer()) return false;
+  // Finished / ending VODs (and premieres that behave like VODs) are not live catch-up.
+  if (isFiniteVodNearEnd(video)) return false;
   const edge = getLiveEdge(video);
   if (edge === null || !Number.isFinite(edge)) return false;
   return edge - video.currentTime <= LIVE_EDGE_TOLERANCE_SEC;
@@ -772,10 +785,12 @@ function isAtLiveEdge(video: HTMLVideoElement): boolean {
 /**
  * Native YouTube resets playback speed to 1x once a livestream catch-up hits the live edge.
  * QuietTube mirrors that so faster-than-live speeds don't keep pushing past LIVE.
+ * Silent — no bezel (that flash looked like a bug when a normal video ended).
  */
 function maybeResetSpeedAtLiveEdge(): void {
   const video = boundVideo;
   if (!video || !active || liveEdgeResetting) return;
+  if (video.ended || isFiniteVodNearEnd(video)) return;
   if (video.playbackRate <= 1.001) return;
   if (!isAtLiveEdge(video)) return;
 
@@ -785,8 +800,7 @@ function maybeResetSpeedAtLiveEdge(): void {
     if (edge !== null && edge - video.currentTime > 0.05) {
       video.currentTime = edge;
     }
-    applySpeed(1);
-    showSpeedBezel(1);
+    applySpeed(1, false);
   } finally {
     liveEdgeResetting = false;
   }
