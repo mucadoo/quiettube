@@ -346,5 +346,29 @@
   },
   "lang_fr": {
     "message": "Français"
+  },
+  "themeLabel": {
+    "message": "Aspetto"
+  },
+  "themeSystem": {
+    "message": "Sistema"
+  },
+  "themeLight": {
+    "message": "Chiaro"
+  },
+  "themeDark": {
+    "message": "Scuro"
+  },
+  "popupSizeLabel": {
+    "message": "Dimensione popup"
+  },
+  "popupSizeCompact": {
+    "message": "Compatto"
+  },
+  "popupSizeComfortable": {
+    "message": "Comodo"
+  },
+  "popupSizeRoomy": {
+    "message": "Ampio"
   }
 }

@@ -250,10 +250,17 @@ export const SHORTCUT_ACTIONS = {
 export type ShortcutAction = keyof typeof SHORTCUT_ACTIONS;
 export type ShortcutSettingsKey = (typeof SHORTCUT_ACTIONS)[ShortcutAction]['settingsKey'];
 
+export type UiTheme = 'system' | 'light' | 'dark';
+export type PopupSize = 'compact' | 'comfortable' | 'roomy';
+
 export type Settings = Record<Feature, boolean> & {
   enabled: boolean;
   /** Empty until first launch; then a concrete locale (en, pt_BR, es, it, fr). */
   uiLanguage: string;
+  /** Appearance: follow OS by default, or force light/dark. */
+  uiTheme: UiTheme;
+  /** Popup density; compact is the default. */
+  popupSize: PopupSize;
   itemsPerRow: number;
   defaultSpeed: number;
   lastSpeed: number;
@@ -283,6 +290,8 @@ export const SHORTCUT_ACTION_KEYS = Object.keys(SHORTCUT_ACTIONS) as ShortcutAct
 export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
   uiLanguage: '',
+  uiTheme: 'system',
+  popupSize: 'compact',
   home: false,
   shorts: false,
   chips: false,

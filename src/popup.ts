@@ -8,9 +8,11 @@ import {
   loadSettings,
   serializeShortcut,
   type Category,
+  type PopupSize,
   type Settings,
   type ShortcutAction,
   type ShortcutSettingsKey,
+  type UiTheme,
 } from './shared';
 import {
   UI_LOCALES,
@@ -22,6 +24,9 @@ import {
 } from './i18n';
 
 type Mode = 'features' | 'shortcuts' | 'settings';
+
+const UI_THEMES: UiTheme[] = ['system', 'light', 'dark'];
+const POPUP_SIZES: PopupSize[] = ['compact', 'comfortable', 'roomy'];
 
 let currentSettings: Settings = { ...DEFAULT_SETTINGS };
 let mode: Mode = 'features';
@@ -46,6 +51,25 @@ const shortcutsHintEl = document.getElementById('shortcuts-hint') as HTMLElement
 const modeBarEl = document.getElementById('mode-bar') as HTMLElement;
 const languageLabelEl = document.getElementById('language-label') as HTMLElement;
 const uiLanguageEl = document.getElementById('ui-language') as HTMLSelectElement;
+const themeLabelEl = document.getElementById('theme-label') as HTMLElement;
+const uiThemeEl = document.getElementById('ui-theme') as HTMLSelectElement;
+const popupSizeLabelEl = document.getElementById('popup-size-label') as HTMLElement;
+const popupSizeEl = document.getElementById('popup-size') as HTMLSelectElement;
+
+function isUiTheme(value: string): value is UiTheme {
+  return (UI_THEMES as string[]).includes(value);
+}
+
+function isPopupSize(value: string): value is PopupSize {
+  return (POPUP_SIZES as string[]).includes(value);
+}
+
+function applyChromeAppearance(): void {
+  const theme = isUiTheme(currentSettings.uiTheme) ? currentSettings.uiTheme : 'system';
+  const size = isPopupSize(currentSettings.popupSize) ? currentSettings.popupSize : 'compact';
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.size = size;
+}
 
 function categoryLabel(id: 'all' | Category): string {
   if (id === 'all') return t('tabAll');
@@ -69,6 +93,8 @@ function applyStaticI18n(): void {
   shortcutsHintEl.textContent = t('shortcutsHint');
   defaultSpeedLabelEl.textContent = t('defaultSpeed');
   languageLabelEl.textContent = t('languageLabel');
+  themeLabelEl.textContent = t('themeLabel');
+  popupSizeLabelEl.textContent = t('popupSizeLabel');
 
   const rememberOpt = defaultSpeedEl.querySelector<HTMLOptionElement>('option[value="0"]');
   if (rememberOpt) rememberOpt.textContent = t('rememberLast');
@@ -83,9 +109,24 @@ function applyStaticI18n(): void {
     if (currentSettings.uiLanguage === locale) opt.selected = true;
     uiLanguageEl.append(opt);
   }
+
+  for (const opt of uiThemeEl.options) {
+    if (opt.value === 'system') opt.textContent = t('themeSystem');
+    else if (opt.value === 'light') opt.textContent = t('themeLight');
+    else if (opt.value === 'dark') opt.textContent = t('themeDark');
+  }
+  uiThemeEl.value = isUiTheme(currentSettings.uiTheme) ? currentSettings.uiTheme : 'system';
+
+  for (const opt of popupSizeEl.options) {
+    if (opt.value === 'compact') opt.textContent = t('popupSizeCompact');
+    else if (opt.value === 'comfortable') opt.textContent = t('popupSizeComfortable');
+    else if (opt.value === 'roomy') opt.textContent = t('popupSizeRoomy');
+  }
+  popupSizeEl.value = isPopupSize(currentSettings.popupSize) ? currentSettings.popupSize : 'compact';
 }
 
 function syncChrome(): void {
+  applyChromeAppearance();
   masterToggleEl.checked = currentSettings.enabled;
   listEl.classList.toggle('paused', !currentSettings.enabled && mode === 'features');
   defaultSpeedEl.value = String(currentSettings.defaultSpeed);
@@ -243,7 +284,6 @@ function renderFeatures(): void {
     return;
   }
 
-  // Keep items-per-row with Feed options (first), not dumped at the end of the list.
   let insertedItemsPerRow = false;
   for (const key of matching) {
     if (
@@ -312,6 +352,7 @@ function render(): void {
 
 async function init(): Promise<void> {
   currentSettings = await loadSettings();
+  applyChromeAppearance();
 
   modeBarEl.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -341,8 +382,8 @@ async function init(): Promise<void> {
   });
 
   resetBtnEl.addEventListener('click', () => {
-    const uiLanguage = currentSettings.uiLanguage;
-    currentSettings = { ...DEFAULT_SETTINGS, uiLanguage };
+    const { uiLanguage, uiTheme, popupSize } = currentSettings;
+    currentSettings = { ...DEFAULT_SETTINGS, uiLanguage, uiTheme, popupSize };
     listeningFor = null;
     void chrome.storage.sync.set(currentSettings);
     render();
@@ -360,6 +401,22 @@ async function init(): Promise<void> {
     currentSettings.uiLanguage = locale;
     setActiveLocale(locale);
     void chrome.storage.sync.set({ uiLanguage: locale });
+    render();
+  });
+
+  uiThemeEl.addEventListener('change', () => {
+    const next = uiThemeEl.value;
+    if (!isUiTheme(next)) return;
+    currentSettings.uiTheme = next;
+    void chrome.storage.sync.set({ uiTheme: next });
+    render();
+  });
+
+  popupSizeEl.addEventListener('change', () => {
+    const next = popupSizeEl.value;
+    if (!isPopupSize(next)) return;
+    currentSettings.popupSize = next;
+    void chrome.storage.sync.set({ popupSize: next });
     render();
   });
 
