@@ -1,12 +1,12 @@
 /**
  * Fill empty rich-grid slots with QuietTube skeleton cards.
- * YouTube's native ghosts live inside ytd-continuation-item-renderer and cannot
- * participate in a flattened CSS grid, so we render our own placeholders.
+ * Inserted *before* the continuation sentinel so they share the same CSS grid
+ * row as the last videos (continuation is full-width and would force a new row).
  */
 
 export interface GridGhostsConfig {
   enabled: boolean;
-  /** Items per row; used to size/fill one skeleton row. */
+  /** Items per row; used to size/fill skeleton slots. */
   count: number;
 }
 
@@ -16,6 +16,7 @@ const CARD_CLASS = 'quiettube-skeleton-card';
 let active = false;
 let columns = 4;
 let observer: MutationObserver | null = null;
+let scanScheduled = false;
 const rowByContinuation = new WeakMap<Element, HTMLElement>();
 
 function cleanupRow(continuation: Element): void {
@@ -46,45 +47,21 @@ function createCard(): HTMLElement {
   return card;
 }
 
-function countVideosBefore(continuation: Element): number {
-  const contents = continuation.parentElement;
-  if (!contents) return 0;
-
-  let total = 0;
-  for (const child of contents.children) {
-    if (child === continuation) break;
-    if (child.tagName === 'YTD-RICH-ITEM-RENDERER') {
-      total += 1;
-      continue;
-    }
-    if (child.tagName === 'YTD-RICH-GRID-ROW') {
-      total += child.querySelectorAll(':scope > #contents > ytd-rich-item-renderer').length;
-    }
-  }
-  return total;
-}
-
-function emptySlotsInLastRow(continuation: Element): number {
-  const videos = countVideosBefore(continuation);
-  const rem = videos % columns;
-  // Fill the incomplete last row; if the last row is already full, show a full skeleton row.
-  return rem === 0 ? columns : columns - rem;
-}
-
 function ensureSkeletonRow(continuation: Element): void {
-  const parent = continuation.parentElement;
-  if (!parent) return;
+  if (!continuation.parentElement) return;
 
-  const needed = emptySlotsInLastRow(continuation);
+  // One full row of skeletons placed before continuation: the first cards fill
+  // empty slots on the last video row; the rest wrap onto the next row.
+  const needed = columns;
   let row = rowByContinuation.get(continuation);
 
   if (!row || !row.isConnected) {
     row = document.createElement('div');
     row.setAttribute(ROW_ATTR, '1');
-    continuation.insertAdjacentElement('afterend', row);
+    continuation.insertAdjacentElement('beforebegin', row);
     rowByContinuation.set(continuation, row);
-  } else if (row.previousElementSibling !== continuation) {
-    continuation.insertAdjacentElement('afterend', row);
+  } else if (row.nextElementSibling !== continuation) {
+    continuation.insertAdjacentElement('beforebegin', row);
   }
 
   while (row.children.length < needed) row.append(createCard());
@@ -102,6 +79,15 @@ function scanGrid(grid: Element): void {
 
 function scanAll(): void {
   document.querySelectorAll('ytd-rich-grid-renderer').forEach((grid) => scanGrid(grid));
+}
+
+function scheduleScan(): void {
+  if (scanScheduled) return;
+  scanScheduled = true;
+  requestAnimationFrame(() => {
+    scanScheduled = false;
+    if (active) scanAll();
+  });
 }
 
 function isGridRelated(node: Node): boolean {
@@ -136,7 +122,7 @@ function onMutations(mutations: MutationRecord[]): void {
     }
   }
 
-  if (shouldScan) scanAll();
+  if (shouldScan) scheduleScan();
 }
 
 function startObserver(): void {
