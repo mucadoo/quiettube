@@ -96,14 +96,15 @@ function countVideosInCurrentRun(contents: Element, continuation: Element): numb
 }
 
 /**
- * Fill every empty slot on the last video row, then add a full extra skeleton
- * row so loading always shows a complete items-per-row of placeholders.
+ * Fill empty slots on the last video row only. If that row is already full,
+ * show exactly one complete skeleton row while more results load — never a
+ * trailing partial row (gap + columns was wrapping a leftover card).
  */
 function skeletonCount(contents: Element, continuation: Element): number {
   const videos = countVideosInCurrentRun(contents, continuation);
   const rem = videos % columns;
   const gap = rem === 0 ? 0 : columns - rem;
-  return gap + columns;
+  return gap === 0 ? columns : gap;
 }
 
 function ensureSkeletonsFor(continuation: Element): void {
