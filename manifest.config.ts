@@ -2,9 +2,10 @@ import { defineManifest } from '@crxjs/vite-plugin';
 
 export default defineManifest({
   manifest_version: 3,
-  name: 'QuietTube',
+  name: '__MSG_extName__',
   version: '0.1.0',
-  description: 'Declutter YouTube: hide recommendations, comments, Shorts, promos and more.',
+  default_locale: 'en',
+  description: '__MSG_extDescription__',
   icons: {
     16: 'icons/icon16.png',
     32: 'icons/icon32.png',
@@ -21,7 +22,7 @@ export default defineManifest({
     },
   ],
   action: {
-    default_title: 'QuietTube',
+    default_title: '__MSG_actionTitle__',
     default_popup: 'src/popup.html',
     default_icon: {
       16: 'icons/icon16.png',

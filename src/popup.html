@@ -373,7 +373,7 @@
       </div>
       <div class="topbar-actions">
         <button type="button" id="reset-btn" class="text-btn">Reset</button>
-        <label class="switch" title="Enable or pause QuietTube">
+        <label class="switch" id="master-toggle-label" title="Enable or pause QuietTube">
           <input type="checkbox" id="master-toggle" />
           <span class="track"></span>
         </label>
@@ -381,8 +381,8 @@
     </header>
 
     <nav class="mode-bar" id="mode-bar">
-      <button type="button" class="mode-btn active" data-mode="features">Features</button>
-      <button type="button" class="mode-btn" data-mode="shortcuts">Shortcuts</button>
+      <button type="button" class="mode-btn active" data-mode="features" data-i18n="modeFeatures">Features</button>
+      <button type="button" class="mode-btn" data-mode="shortcuts" data-i18n="modeShortcuts">Shortcuts</button>
     </nav>
 
     <div class="toolbar" id="features-toolbar">
@@ -398,7 +398,7 @@
 
     <section class="prefs hidden" id="shortcuts-prefs">
       <label class="pref-row">
-        <span class="pref-label">Default speed</span>
+        <span class="pref-label" id="default-speed-label">Default speed</span>
         <select id="default-speed" class="select">
           <option value="0">Remember last</option>
           <option value="0.5">0.5x</option>
@@ -413,6 +413,13 @@
           <option value="3.5">3.5x</option>
           <option value="4">4x</option>
         </select>
+      </label>
+    </section>
+
+    <section class="prefs" id="language-prefs">
+      <label class="pref-row">
+        <span class="pref-label" id="language-label">Language</span>
+        <select id="ui-language" class="select"></select>
       </label>
     </section>
 

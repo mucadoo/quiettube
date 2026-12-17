@@ -26,6 +26,7 @@ YouTube is engineered to keep you scrolling—endless home feeds, sidebar rabbit
 - **Zero DOM polling** — no `MutationObserver` loops burning CPU; works seamlessly across YouTube's SPA navigation.
 - **Instant toggles** — flip any switch in the popup and watch the page update live.
 - **Synced everywhere** — preferences are stored in `chrome.storage.sync`.
+- **Multilingual** — English, Português, Español, Italiano, and Français; browser language on first launch, then remembers your choice.
 - **Privacy-first** — no analytics, no telemetry, no remote requests, minimal permissions (`storage` only).
 
 ---
@@ -124,8 +125,10 @@ quiettube/
 ├── manifest.config.ts   # Manifest V3 definition (source of truth)
 ├── vite.config.ts       # Vite + @crxjs/vite-plugin config
 ├── tsconfig.json        # Strict TypeScript config
+├── public/_locales/     # en, pt_BR, es, it, fr message catalogs
 └── src/
     ├── shared.ts        # Feature registry, types, default settings & storage loader
+    ├── i18n.ts          # Locale detect / persist + t() helper
     ├── selectors.ts     # All YouTube CSS selectors in one place
     ├── content.ts       # Builds & injects the stylesheet, listens for live changes
     ├── popup.html       # Popup markup & styles

@@ -9,6 +9,7 @@
     "allowImportingTsExtensions": true,
     "isolatedModules": true,
     "skipLibCheck": true,
+    "resolveJsonModule": true,
     "types": ["chrome"]
   },
   "include": ["src", "manifest.config.ts", "vite.config.ts"]

@@ -1,0 +1,338 @@
+{
+  "extName": {
+    "message": "QuietTube"
+  },
+  "extDescription": {
+    "message": "Limpe o YouTube: oculte recomendações, comentários, Shorts, promos e mais."
+  },
+  "actionTitle": {
+    "message": "QuietTube"
+  },
+  "reset": {
+    "message": "Redefinir"
+  },
+  "masterToggleTitle": {
+    "message": "Ativar ou pausar o QuietTube"
+  },
+  "modeFeatures": {
+    "message": "Recursos"
+  },
+  "modeShortcuts": {
+    "message": "Atalhos"
+  },
+  "searchPlaceholder": {
+    "message": "Buscar opções"
+  },
+  "shortcutsHint": {
+    "message": "Clique em uma tecla e pressione uma combinação. Esc cancela. Atalhos de velocidade precisam de Desbloquear velocidades."
+  },
+  "defaultSpeed": {
+    "message": "Velocidade padrão"
+  },
+  "rememberLast": {
+    "message": "Lembrar a última"
+  },
+  "normalSpeed": {
+    "message": "1x (Normal)"
+  },
+  "tabAll": {
+    "message": "Tudo"
+  },
+  "categoryFeed": {
+    "message": "Feed"
+  },
+  "categoryWatch": {
+    "message": "Assistir"
+  },
+  "categoryNav": {
+    "message": "Nav"
+  },
+  "categoryVisual": {
+    "message": "Visual"
+  },
+  "noMatchingOptions": {
+    "message": "Nenhuma opção correspondente."
+  },
+  "itemsPerRowLabel": {
+    "message": "Itens do feed por linha"
+  },
+  "itemsPerRowDesc": {
+    "message": "Quantos vídeos aparecem por linha nos feeds em grade"
+  },
+  "itemsPerRowDefault": {
+    "message": "Padrão"
+  },
+  "pressAKey": {
+    "message": "Pressione uma tecla…"
+  },
+  "shortcutBtnTitle": {
+    "message": "Clique e pressione uma combinação de teclas"
+  },
+  "feature_home_label": {
+    "message": "Ocultar feed inicial"
+  },
+  "feature_home_description": {
+    "message": "Limpa recomendações algorítmicas na página inicial"
+  },
+  "feature_shorts_label": {
+    "message": "Ocultar Shorts"
+  },
+  "feature_shorts_description": {
+    "message": "Remove prateleiras de Shorts e links na barra lateral"
+  },
+  "feature_chips_label": {
+    "message": "Ocultar chips de categoria"
+  },
+  "feature_chips_description": {
+    "message": "Remove as pílulas de filtro de tópicos acima do feed"
+  },
+  "feature_hideCustomFeedEditor_label": {
+    "message": "Ocultar editor de feed personalizado"
+  },
+  "feature_hideCustomFeedEditor_description": {
+    "message": "Recolhe o painel de prompt do feed personalizado por padrão"
+  },
+  "feature_mixes_label": {
+    "message": "Ocultar Mixes e playlists"
+  },
+  "feature_mixes_description": {
+    "message": "Oculta Mixes gerados automaticamente em feeds e barras laterais"
+  },
+  "feature_sponsored_label": {
+    "message": "Ocultar cards patrocinados"
+  },
+  "feature_sponsored_description": {
+    "message": "Remove cards de vídeos promovidos e espaços de anúncio nos feeds"
+  },
+  "feature_featuredShelves_label": {
+    "message": "Ocultar prateleiras em destaque / Premium"
+  },
+  "feature_featuredShelves_description": {
+    "message": "Remove prateleiras de marca como promos Premium e “Vídeos mais badalados”"
+  },
+  "feature_sidebar_label": {
+    "message": "Ocultar recomendações da barra lateral"
+  },
+  "feature_sidebar_description": {
+    "message": "Remove \"A seguir\" e vídeos relacionados nas páginas de vídeo"
+  },
+  "feature_comments_label": {
+    "message": "Ocultar comentários"
+  },
+  "feature_comments_description": {
+    "message": "Oculta toda a seção de comentários abaixo dos vídeos"
+  },
+  "feature_liveChat_label": {
+    "message": "Ocultar chat ao vivo"
+  },
+  "feature_liveChat_description": {
+    "message": "Oculta chat ao vivo e painéis de replay do chat"
+  },
+  "feature_endscreen_label": {
+    "message": "Ocultar telas finais e cards"
+  },
+  "feature_endscreen_description": {
+    "message": "Remove cards de tela final do criador e teasers de info sobre o vídeo"
+  },
+  "feature_endRecommendations_label": {
+    "message": "Ocultar recomendações no fim"
+  },
+  "feature_endRecommendations_description": {
+    "message": "Oculta a grade de vídeos sugeridos no player quando o vídeo termina"
+  },
+  "feature_merch_label": {
+    "message": "Ocultar merch e ofertas"
+  },
+  "feature_merch_description": {
+    "message": "Oculta merch do criador, ingressos e prateleiras de produtos"
+  },
+  "feature_description_label": {
+    "message": "Ocultar descrição do vídeo"
+  },
+  "feature_description_description": {
+    "message": "Oculta a caixa de descrição abaixo do player"
+  },
+  "feature_speedControl_label": {
+    "message": "Desbloquear velocidades de reprodução"
+  },
+  "feature_speedControl_description": {
+    "message": "Desbloqueia 0,25x–4x no menu nativo de Velocidade de reprodução do YouTube"
+  },
+  "feature_speedBarButtons_label": {
+    "message": "Botões de velocidade na barra do player"
+  },
+  "feature_speedBarButtons_description": {
+    "message": "Adiciona controles de diminuir / aumentar velocidade na barra inferior do player"
+  },
+  "feature_notifications_label": {
+    "message": "Ocultar sino de notificações"
+  },
+  "feature_notifications_description": {
+    "message": "Remove o ícone de notificações da barra superior"
+  },
+  "feature_createButton_label": {
+    "message": "Ocultar botão Criar"
+  },
+  "feature_createButton_description": {
+    "message": "Remove o botão Criar (+) da barra superior"
+  },
+  "feature_voiceSearch_label": {
+    "message": "Ocultar busca por voz"
+  },
+  "feature_voiceSearch_description": {
+    "message": "Remove o botão do microfone ao lado da barra de pesquisa"
+  },
+  "feature_exploreSidebar_label": {
+    "message": "Ocultar Explorar e Mais"
+  },
+  "feature_exploreSidebar_description": {
+    "message": "Remove Explorar e Mais das seções da barra lateral do YouTube"
+  },
+  "feature_blurThumbnails_label": {
+    "message": "Desfocar miniaturas"
+  },
+  "feature_blurThumbnails_description": {
+    "message": "Desfoca suavemente as miniaturas até passar o mouse"
+  },
+  "feature_grayscaleThumbnails_label": {
+    "message": "Miniaturas em escala de cinza"
+  },
+  "feature_grayscaleThumbnails_description": {
+    "message": "Dessatura as miniaturas para reduzir o clickbait"
+  },
+  "shortcut_playPause_label": {
+    "message": "Reproduzir / pausar"
+  },
+  "shortcut_playPause_description": {
+    "message": "Alterna reproduzir/pausar (YouTube K)"
+  },
+  "shortcut_seekBackward_label": {
+    "message": "Voltar 10 segundos"
+  },
+  "shortcut_seekBackward_description": {
+    "message": "Volta 10 segundos (YouTube J)"
+  },
+  "shortcut_seekForward_label": {
+    "message": "Avançar 10 segundos"
+  },
+  "shortcut_seekForward_description": {
+    "message": "Avança 10 segundos (YouTube L)"
+  },
+  "shortcut_previousVideo_label": {
+    "message": "Vídeo anterior"
+  },
+  "shortcut_previousVideo_description": {
+    "message": "Vídeo anterior (YouTube Shift+P)"
+  },
+  "shortcut_nextVideo_label": {
+    "message": "Próximo vídeo"
+  },
+  "shortcut_nextVideo_description": {
+    "message": "Próximo vídeo (YouTube Shift+N)"
+  },
+  "shortcut_frameBack_label": {
+    "message": "Quadro anterior"
+  },
+  "shortcut_frameBack_description": {
+    "message": "Avança um quadro para trás com o vídeo pausado (YouTube ,)"
+  },
+  "shortcut_frameForward_label": {
+    "message": "Próximo quadro"
+  },
+  "shortcut_frameForward_description": {
+    "message": "Avança um quadro com o vídeo pausado (YouTube .)"
+  },
+  "shortcut_speedDecrease_label": {
+    "message": "Diminuir velocidade"
+  },
+  "shortcut_speedDecrease_description": {
+    "message": "Mais lento em 0,25x (YouTube Shift+,)"
+  },
+  "shortcut_speedIncrease_label": {
+    "message": "Aumentar velocidade"
+  },
+  "shortcut_speedIncrease_description": {
+    "message": "Mais rápido em 0,25x (YouTube Shift+.)"
+  },
+  "shortcut_chapterPrev_label": {
+    "message": "Capítulo anterior"
+  },
+  "shortcut_chapterPrev_description": {
+    "message": "Vai ao capítulo anterior (YouTube Ctrl+←)"
+  },
+  "shortcut_chapterNext_label": {
+    "message": "Próximo capítulo"
+  },
+  "shortcut_chapterNext_description": {
+    "message": "Vai ao próximo capítulo (YouTube Ctrl+→)"
+  },
+  "shortcut_fullscreen_label": {
+    "message": "Tela cheia"
+  },
+  "shortcut_fullscreen_description": {
+    "message": "Alterna tela cheia (YouTube F)"
+  },
+  "shortcut_theater_label": {
+    "message": "Modo teatro"
+  },
+  "shortcut_theater_description": {
+    "message": "Alterna modo teatro (YouTube T)"
+  },
+  "shortcut_miniplayer_label": {
+    "message": "Miniplayer"
+  },
+  "shortcut_miniplayer_description": {
+    "message": "Alterna miniplayer (YouTube I)"
+  },
+  "shortcut_mute_label": {
+    "message": "Mudo"
+  },
+  "shortcut_mute_description": {
+    "message": "Alterna mudo (YouTube M)"
+  },
+  "shortcut_captions_label": {
+    "message": "Legendas"
+  },
+  "shortcut_captions_description": {
+    "message": "Liga/desliga legendas (YouTube C)"
+  },
+  "shortcut_captionSizeIncrease_label": {
+    "message": "Legendas maiores"
+  },
+  "shortcut_captionSizeIncrease_description": {
+    "message": "Aumenta o tamanho da fonte das legendas (YouTube +)"
+  },
+  "shortcut_captionSizeDecrease_label": {
+    "message": "Legendas menores"
+  },
+  "shortcut_captionSizeDecrease_description": {
+    "message": "Diminui o tamanho da fonte das legendas (YouTube −)"
+  },
+  "speedDecreaseAria": {
+    "message": "Diminuir velocidade de reprodução"
+  },
+  "speedIncreaseAria": {
+    "message": "Aumentar velocidade de reprodução"
+  },
+  "playbackSpeedAria": {
+    "message": "Velocidade de reprodução"
+  },
+  "languageLabel": {
+    "message": "Idioma"
+  },
+  "lang_en": {
+    "message": "English"
+  },
+  "lang_pt_BR": {
+    "message": "Português (Brasil)"
+  },
+  "lang_es": {
+    "message": "Español"
+  },
+  "lang_it": {
+    "message": "Italiano"
+  },
+  "lang_fr": {
+    "message": "Français"
+  }
+}

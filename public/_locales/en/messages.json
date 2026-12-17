@@ -1,0 +1,338 @@
+{
+  "extName": {
+    "message": "QuietTube"
+  },
+  "extDescription": {
+    "message": "Declutter YouTube: hide recommendations, comments, Shorts, promos and more."
+  },
+  "actionTitle": {
+    "message": "QuietTube"
+  },
+  "reset": {
+    "message": "Reset"
+  },
+  "masterToggleTitle": {
+    "message": "Enable or pause QuietTube"
+  },
+  "modeFeatures": {
+    "message": "Features"
+  },
+  "modeShortcuts": {
+    "message": "Shortcuts"
+  },
+  "searchPlaceholder": {
+    "message": "Search options"
+  },
+  "shortcutsHint": {
+    "message": "Click a key, then press a combination. Esc cancels. Speed shortcuts need Unlock playback speeds."
+  },
+  "defaultSpeed": {
+    "message": "Default speed"
+  },
+  "rememberLast": {
+    "message": "Remember last"
+  },
+  "normalSpeed": {
+    "message": "1x (Normal)"
+  },
+  "tabAll": {
+    "message": "All"
+  },
+  "categoryFeed": {
+    "message": "Feed"
+  },
+  "categoryWatch": {
+    "message": "Watch"
+  },
+  "categoryNav": {
+    "message": "Nav"
+  },
+  "categoryVisual": {
+    "message": "Visual"
+  },
+  "noMatchingOptions": {
+    "message": "No matching options."
+  },
+  "itemsPerRowLabel": {
+    "message": "Feed items per row"
+  },
+  "itemsPerRowDesc": {
+    "message": "How many videos appear per row on grid feeds"
+  },
+  "itemsPerRowDefault": {
+    "message": "Default"
+  },
+  "pressAKey": {
+    "message": "Press a key…"
+  },
+  "shortcutBtnTitle": {
+    "message": "Click, then press a key combination"
+  },
+  "feature_home_label": {
+    "message": "Hide home feed"
+  },
+  "feature_home_description": {
+    "message": "Clear algorithmic recommendations on the homepage"
+  },
+  "feature_shorts_label": {
+    "message": "Hide Shorts"
+  },
+  "feature_shorts_description": {
+    "message": "Remove Shorts shelves and sidebar navigation links"
+  },
+  "feature_chips_label": {
+    "message": "Hide category chips"
+  },
+  "feature_chips_description": {
+    "message": "Remove the topic filter pills above the feed"
+  },
+  "feature_hideCustomFeedEditor_label": {
+    "message": "Hide custom feed editor"
+  },
+  "feature_hideCustomFeedEditor_description": {
+    "message": "Collapse the custom feed prompt panel by default"
+  },
+  "feature_mixes_label": {
+    "message": "Hide Mixes & playlists"
+  },
+  "feature_mixes_description": {
+    "message": "Hide auto-generated Mixes in feeds and sidebars"
+  },
+  "feature_sponsored_label": {
+    "message": "Hide sponsored cards"
+  },
+  "feature_sponsored_description": {
+    "message": "Remove promoted video cards and ad slots in feeds"
+  },
+  "feature_featuredShelves_label": {
+    "message": "Hide featured / Premium shelves"
+  },
+  "feature_featuredShelves_description": {
+    "message": "Remove branded shelves like Premium promos and “Top hyped videos”"
+  },
+  "feature_sidebar_label": {
+    "message": "Hide sidebar recommendations"
+  },
+  "feature_sidebar_description": {
+    "message": "Remove \"Up next\" and related videos on watch pages"
+  },
+  "feature_comments_label": {
+    "message": "Hide comments"
+  },
+  "feature_comments_description": {
+    "message": "Hide the entire comments section below videos"
+  },
+  "feature_liveChat_label": {
+    "message": "Hide live chat"
+  },
+  "feature_liveChat_description": {
+    "message": "Hide live chat and chat replay panels"
+  },
+  "feature_endscreen_label": {
+    "message": "Hide end screens & cards"
+  },
+  "feature_endscreen_description": {
+    "message": "Remove creator end-screen cards and info teasers over the video"
+  },
+  "feature_endRecommendations_label": {
+    "message": "Hide end recommendations"
+  },
+  "feature_endRecommendations_description": {
+    "message": "Hide the suggested-video wall inside the player when a video ends"
+  },
+  "feature_merch_label": {
+    "message": "Hide merch & offers"
+  },
+  "feature_merch_description": {
+    "message": "Hide creator merch, tickets, and product shelves"
+  },
+  "feature_description_label": {
+    "message": "Hide video description"
+  },
+  "feature_description_description": {
+    "message": "Hide the description box below the player"
+  },
+  "feature_speedControl_label": {
+    "message": "Unlock playback speeds"
+  },
+  "feature_speedControl_description": {
+    "message": "Unlock 0.25x–4x inside YouTube’s native Playback speed menu"
+  },
+  "feature_speedBarButtons_label": {
+    "message": "Speed buttons on player bar"
+  },
+  "feature_speedBarButtons_description": {
+    "message": "Add decrease / increase speed controls to the bottom player bar"
+  },
+  "feature_notifications_label": {
+    "message": "Hide notifications bell"
+  },
+  "feature_notifications_description": {
+    "message": "Remove the notification icon from the top bar"
+  },
+  "feature_createButton_label": {
+    "message": "Hide Create button"
+  },
+  "feature_createButton_description": {
+    "message": "Remove the Create (+) button from the top bar"
+  },
+  "feature_voiceSearch_label": {
+    "message": "Hide voice search"
+  },
+  "feature_voiceSearch_description": {
+    "message": "Remove the microphone button next to the search bar"
+  },
+  "feature_exploreSidebar_label": {
+    "message": "Hide Explore & More"
+  },
+  "feature_exploreSidebar_description": {
+    "message": "Remove Explore and More from YouTube sidebar sections"
+  },
+  "feature_blurThumbnails_label": {
+    "message": "Blur thumbnails"
+  },
+  "feature_blurThumbnails_description": {
+    "message": "Softly blur video thumbnails until you hover"
+  },
+  "feature_grayscaleThumbnails_label": {
+    "message": "Grayscale thumbnails"
+  },
+  "feature_grayscaleThumbnails_description": {
+    "message": "Desaturate thumbnails to reduce clickbait pull"
+  },
+  "shortcut_playPause_label": {
+    "message": "Play / pause"
+  },
+  "shortcut_playPause_description": {
+    "message": "Toggle play/pause (YouTube K)"
+  },
+  "shortcut_seekBackward_label": {
+    "message": "Rewind 10 seconds"
+  },
+  "shortcut_seekBackward_description": {
+    "message": "Skip backward 10 seconds (YouTube J)"
+  },
+  "shortcut_seekForward_label": {
+    "message": "Fast forward 10 seconds"
+  },
+  "shortcut_seekForward_description": {
+    "message": "Skip forward 10 seconds (YouTube L)"
+  },
+  "shortcut_previousVideo_label": {
+    "message": "Previous video"
+  },
+  "shortcut_previousVideo_description": {
+    "message": "Previous video (YouTube Shift+P)"
+  },
+  "shortcut_nextVideo_label": {
+    "message": "Next video"
+  },
+  "shortcut_nextVideo_description": {
+    "message": "Next video (YouTube Shift+N)"
+  },
+  "shortcut_frameBack_label": {
+    "message": "Previous frame"
+  },
+  "shortcut_frameBack_description": {
+    "message": "Step one frame back while paused (YouTube ,)"
+  },
+  "shortcut_frameForward_label": {
+    "message": "Next frame"
+  },
+  "shortcut_frameForward_description": {
+    "message": "Step one frame forward while paused (YouTube .)"
+  },
+  "shortcut_speedDecrease_label": {
+    "message": "Decrease playback rate"
+  },
+  "shortcut_speedDecrease_description": {
+    "message": "Slower by 0.25x (YouTube Shift+,)"
+  },
+  "shortcut_speedIncrease_label": {
+    "message": "Increase playback rate"
+  },
+  "shortcut_speedIncrease_description": {
+    "message": "Faster by 0.25x (YouTube Shift+.)"
+  },
+  "shortcut_chapterPrev_label": {
+    "message": "Previous chapter"
+  },
+  "shortcut_chapterPrev_description": {
+    "message": "Seek to previous chapter (YouTube Ctrl+←)"
+  },
+  "shortcut_chapterNext_label": {
+    "message": "Next chapter"
+  },
+  "shortcut_chapterNext_description": {
+    "message": "Seek to next chapter (YouTube Ctrl+→)"
+  },
+  "shortcut_fullscreen_label": {
+    "message": "Fullscreen"
+  },
+  "shortcut_fullscreen_description": {
+    "message": "Toggle full screen (YouTube F)"
+  },
+  "shortcut_theater_label": {
+    "message": "Theater mode"
+  },
+  "shortcut_theater_description": {
+    "message": "Toggle theater mode (YouTube T)"
+  },
+  "shortcut_miniplayer_label": {
+    "message": "Miniplayer"
+  },
+  "shortcut_miniplayer_description": {
+    "message": "Toggle miniplayer (YouTube I)"
+  },
+  "shortcut_mute_label": {
+    "message": "Mute"
+  },
+  "shortcut_mute_description": {
+    "message": "Toggle mute (YouTube M)"
+  },
+  "shortcut_captions_label": {
+    "message": "Captions / subtitles"
+  },
+  "shortcut_captions_description": {
+    "message": "Toggle captions on/off (YouTube C)"
+  },
+  "shortcut_captionSizeIncrease_label": {
+    "message": "Larger captions"
+  },
+  "shortcut_captionSizeIncrease_description": {
+    "message": "Increase caption font size (YouTube +)"
+  },
+  "shortcut_captionSizeDecrease_label": {
+    "message": "Smaller captions"
+  },
+  "shortcut_captionSizeDecrease_description": {
+    "message": "Decrease caption font size (YouTube −)"
+  },
+  "speedDecreaseAria": {
+    "message": "Decrease playback speed"
+  },
+  "speedIncreaseAria": {
+    "message": "Increase playback speed"
+  },
+  "playbackSpeedAria": {
+    "message": "Playback speed"
+  },
+  "languageLabel": {
+    "message": "Language"
+  },
+  "lang_en": {
+    "message": "English"
+  },
+  "lang_pt_BR": {
+    "message": "Português (Brasil)"
+  },
+  "lang_es": {
+    "message": "Español"
+  },
+  "lang_it": {
+    "message": "Italiano"
+  },
+  "lang_fr": {
+    "message": "Français"
+  }
+}

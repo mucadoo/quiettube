@@ -1,3 +1,5 @@
+import { ensureUiLanguage } from './i18n';
+
 export type Category = 'feed' | 'watch' | 'nav' | 'visual';
 
 export interface FeatureMeta {
@@ -245,6 +247,8 @@ export type ShortcutSettingsKey = (typeof SHORTCUT_ACTIONS)[ShortcutAction]['set
 
 export type Settings = Record<Feature, boolean> & {
   enabled: boolean;
+  /** Empty until first launch; then a concrete locale (en, pt_BR, es, it, fr). */
+  uiLanguage: string;
   itemsPerRow: number;
   defaultSpeed: number;
   lastSpeed: number;
@@ -273,6 +277,7 @@ export const SHORTCUT_ACTION_KEYS = Object.keys(SHORTCUT_ACTIONS) as ShortcutAct
 
 export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
+  uiLanguage: '',
   home: false,
   shorts: false,
   chips: false,
@@ -389,5 +394,7 @@ export const PRESETS: Record<string, Partial<Settings>> = {
 
 export async function loadSettings(): Promise<Settings> {
   const stored = await chrome.storage.sync.get(DEFAULT_SETTINGS);
-  return { ...DEFAULT_SETTINGS, ...stored } as Settings;
+  const settings = { ...DEFAULT_SETTINGS, ...stored } as Settings;
+  settings.uiLanguage = await ensureUiLanguage(settings.uiLanguage);
+  return settings;
 }

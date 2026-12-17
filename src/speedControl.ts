@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 const PANEL_ID = 'quiettube-speed-panel';
 const STYLE_ID = 'quiettube-speed-menu-style';
 const BEZEL_ID = 'quiettube-speed-bezel';
@@ -384,13 +386,13 @@ function createSpeedBarCluster(): HTMLElement {
   cluster.id = BAR_ID;
   cluster.className = 'ytp-button';
   cluster.setAttribute(BAR_ATTR, 'cluster');
-  cluster.setAttribute('aria-label', 'Playback speed');
+  cluster.setAttribute('aria-label', t('playbackSpeedAria'));
 
   const dec = document.createElement('button');
   dec.type = 'button';
   dec.className = 'qt-speed-bar-btn';
-  dec.setAttribute('aria-label', 'Decrease playback speed');
-  dec.setAttribute('title', 'Decrease speed');
+  dec.setAttribute('aria-label', t('speedDecreaseAria'));
+  dec.setAttribute('title', t('speedDecreaseAria'));
   dec.append(createChromeIcon(ICON_DECREASE));
   dec.addEventListener('click', (e) => {
     e.preventDefault();
@@ -405,8 +407,8 @@ function createSpeedBarCluster(): HTMLElement {
   const inc = document.createElement('button');
   inc.type = 'button';
   inc.className = 'qt-speed-bar-btn';
-  inc.setAttribute('aria-label', 'Increase playback speed');
-  inc.setAttribute('title', 'Increase speed');
+  inc.setAttribute('aria-label', t('speedIncreaseAria'));
+  inc.setAttribute('title', t('speedIncreaseAria'));
   inc.append(createChromeIcon(ICON_INCREASE));
   inc.addEventListener('click', (e) => {
     e.preventDefault();

@@ -1,5 +1,4 @@
 import {
-  CATEGORIES,
   DEFAULT_SETTINGS,
   FEATURE_KEYS,
   FEATURES,
@@ -13,6 +12,14 @@ import {
   type ShortcutAction,
   type ShortcutSettingsKey,
 } from './shared';
+import {
+  UI_LOCALES,
+  isUiLocale,
+  localeNativeName,
+  setActiveLocale,
+  t,
+  type UiLocale,
+} from './i18n';
 
 type Mode = 'features' | 'shortcuts';
 
@@ -26,12 +33,52 @@ const listEl = document.getElementById('list') as HTMLElement;
 const tabsEl = document.getElementById('tabs') as HTMLElement;
 const searchEl = document.getElementById('search') as HTMLInputElement;
 const masterToggleEl = document.getElementById('master-toggle') as HTMLInputElement;
+const masterToggleLabelEl = document.getElementById('master-toggle-label') as HTMLElement;
 const resetBtnEl = document.getElementById('reset-btn') as HTMLButtonElement;
 const defaultSpeedEl = document.getElementById('default-speed') as HTMLSelectElement;
+const defaultSpeedLabelEl = document.getElementById('default-speed-label') as HTMLElement;
 const featuresToolbarEl = document.getElementById('features-toolbar') as HTMLElement;
 const shortcutsPrefsEl = document.getElementById('shortcuts-prefs') as HTMLElement;
 const shortcutsHintEl = document.getElementById('shortcuts-hint') as HTMLElement;
 const modeBarEl = document.getElementById('mode-bar') as HTMLElement;
+const languageLabelEl = document.getElementById('language-label') as HTMLElement;
+const uiLanguageEl = document.getElementById('ui-language') as HTMLSelectElement;
+
+function categoryLabel(id: 'all' | Category): string {
+  if (id === 'all') return t('tabAll');
+  if (id === 'feed') return t('categoryFeed');
+  if (id === 'watch') return t('categoryWatch');
+  if (id === 'nav') return t('categoryNav');
+  return t('categoryVisual');
+}
+
+function applyStaticI18n(): void {
+  document.documentElement.lang = currentSettings.uiLanguage.replace('_', '-') || 'en';
+  resetBtnEl.textContent = t('reset');
+  masterToggleLabelEl.title = t('masterToggleTitle');
+  modeBarEl.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
+    const key = btn.dataset.mode === 'shortcuts' ? 'modeShortcuts' : 'modeFeatures';
+    btn.textContent = t(key);
+  });
+  searchEl.placeholder = t('searchPlaceholder');
+  shortcutsHintEl.textContent = t('shortcutsHint');
+  defaultSpeedLabelEl.textContent = t('defaultSpeed');
+  languageLabelEl.textContent = t('languageLabel');
+
+  const rememberOpt = defaultSpeedEl.querySelector<HTMLOptionElement>('option[value="0"]');
+  if (rememberOpt) rememberOpt.textContent = t('rememberLast');
+  const normalOpt = defaultSpeedEl.querySelector<HTMLOptionElement>('option[value="1"]');
+  if (normalOpt) normalOpt.textContent = t('normalSpeed');
+
+  uiLanguageEl.innerHTML = '';
+  for (const locale of UI_LOCALES) {
+    const opt = document.createElement('option');
+    opt.value = locale;
+    opt.textContent = localeNativeName(locale);
+    if (currentSettings.uiLanguage === locale) opt.selected = true;
+    uiLanguageEl.append(opt);
+  }
+}
 
 function syncChrome(): void {
   masterToggleEl.checked = currentSettings.enabled;
@@ -59,16 +106,13 @@ function startListening(action: ShortcutAction): void {
 
 function renderTabs(): void {
   tabsEl.innerHTML = '';
-  const tabs: ['all' | Category, string][] = [
-    ['all', 'All'],
-    ...(Object.entries(CATEGORIES) as [Category, string][]),
-  ];
+  const tabs: Array<'all' | Category> = ['all', 'feed', 'watch', 'nav', 'visual'];
 
-  for (const [id, label] of tabs) {
+  for (const id of tabs) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `tab${activeCategory === id ? ' active' : ''}`;
-    btn.textContent = label;
+    btn.textContent = categoryLabel(id);
     btn.addEventListener('click', () => {
       activeCategory = id;
       render();
@@ -78,7 +122,6 @@ function renderTabs(): void {
 }
 
 function appendFeatureToggle(key: (typeof FEATURE_KEYS)[number]): void {
-  const meta = FEATURES[key];
   const row = document.createElement('label');
   row.className = 'row';
 
@@ -87,11 +130,11 @@ function appendFeatureToggle(key: (typeof FEATURE_KEYS)[number]): void {
 
   const label = document.createElement('span');
   label.className = 'row-label';
-  label.textContent = meta.label;
+  label.textContent = t(`feature_${key}_label`);
 
   const desc = document.createElement('span');
   desc.className = 'row-desc';
-  desc.textContent = meta.description;
+  desc.textContent = t(`feature_${key}_description`);
 
   text.append(label, desc);
 
@@ -124,18 +167,18 @@ function appendItemsPerRowRow(): void {
 
   const label = document.createElement('span');
   label.className = 'row-label';
-  label.textContent = 'Feed items per row';
+  label.textContent = t('itemsPerRowLabel');
 
   const desc = document.createElement('span');
   desc.className = 'row-desc';
-  desc.textContent = 'How many videos appear per row on grid feeds';
+  desc.textContent = t('itemsPerRowDesc');
 
   text.append(label, desc);
 
   const select = document.createElement('select');
   select.className = 'select';
   for (const [value, textLabel] of [
-    [0, 'Default'],
+    [0, t('itemsPerRowDefault')],
     [1, '1'],
     [2, '2'],
     [3, '3'],
@@ -164,11 +207,8 @@ function appendItemsPerRowRow(): void {
 function shouldShowItemsPerRow(query: string): boolean {
   if (activeCategory !== 'all' && activeCategory !== 'feed') return false;
   if (!query) return true;
-  return (
-    'feed items per row'.includes(query) ||
-    'items per row'.includes(query) ||
-    'grid'.includes(query)
-  );
+  const haystack = `${t('itemsPerRowLabel')} ${t('itemsPerRowDesc')}`.toLowerCase();
+  return haystack.includes(query) || 'items per row'.includes(query) || 'grid'.includes(query);
 }
 
 function renderFeatures(): void {
@@ -177,10 +217,9 @@ function renderFeatures(): void {
     const meta = FEATURES[key];
     if (activeCategory !== 'all' && meta.category !== activeCategory) return false;
     if (!query) return true;
-    return (
-      meta.label.toLowerCase().includes(query) ||
-      meta.description.toLowerCase().includes(query)
-    );
+    const label = t(`feature_${key}_label`).toLowerCase();
+    const description = t(`feature_${key}_description`).toLowerCase();
+    return label.includes(query) || description.includes(query);
   });
 
   const showItemsPerRow = shouldShowItemsPerRow(query);
@@ -188,7 +227,7 @@ function renderFeatures(): void {
   if (matching.length === 0 && !showItemsPerRow) {
     const empty = document.createElement('div');
     empty.className = 'empty';
-    empty.textContent = 'No matching options.';
+    empty.textContent = t('noMatchingOptions');
     listEl.append(empty);
     return;
   }
@@ -227,19 +266,19 @@ function renderShortcuts(): void {
 
     const label = document.createElement('span');
     label.className = 'row-label';
-    label.textContent = meta.label;
+    label.textContent = t(`shortcut_${action}_label`);
 
     const desc = document.createElement('span');
     desc.className = 'row-desc';
-    desc.textContent = meta.description;
+    desc.textContent = t(`shortcut_${action}_description`);
 
     text.append(label, desc);
 
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `shortcut-btn${listeningFor === action ? ' listening' : ''}`;
-    btn.textContent = listeningFor === action ? 'Press a key…' : formatShortcutLabel(chord);
-    btn.title = 'Click, then press a key combination';
+    btn.textContent = listeningFor === action ? t('pressAKey') : formatShortcutLabel(chord);
+    btn.title = t('shortcutBtnTitle');
     btn.addEventListener('click', () => startListening(action));
 
     row.append(text, btn);
@@ -248,6 +287,7 @@ function renderShortcuts(): void {
 }
 
 function render(): void {
+  applyStaticI18n();
   syncChrome();
   listEl.innerHTML = '';
 
@@ -277,7 +317,8 @@ async function init(): Promise<void> {
   });
 
   resetBtnEl.addEventListener('click', () => {
-    currentSettings = { ...DEFAULT_SETTINGS };
+    const uiLanguage = currentSettings.uiLanguage;
+    currentSettings = { ...DEFAULT_SETTINGS, uiLanguage };
     listeningFor = null;
     void chrome.storage.sync.set(currentSettings);
     render();
@@ -286,6 +327,16 @@ async function init(): Promise<void> {
   defaultSpeedEl.addEventListener('change', () => {
     currentSettings.defaultSpeed = Number(defaultSpeedEl.value);
     void chrome.storage.sync.set({ defaultSpeed: currentSettings.defaultSpeed });
+  });
+
+  uiLanguageEl.addEventListener('change', () => {
+    const next = uiLanguageEl.value;
+    if (!isUiLocale(next)) return;
+    const locale: UiLocale = next;
+    currentSettings.uiLanguage = locale;
+    setActiveLocale(locale);
+    void chrome.storage.sync.set({ uiLanguage: locale });
+    render();
   });
 
   window.addEventListener(
