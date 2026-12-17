@@ -1,9 +1,9 @@
 /**
  * Fill empty rich-grid slots with QuietTube skeleton cards.
  *
- * Cards are inserted as *direct* children of the grid #contents (no wrapper),
- * immediately before ytd-continuation-item-renderer, so they participate in the
- * same CSS grid as videos and fill trailing empty columns.
+ * Cards are inserted as direct children of the grid #contents, immediately
+ * before ytd-continuation-item-renderer. Empty-slot count comes from the
+ * *visible* last row (getBoundingClientRect), not DOM modulo arithmetic.
  */
 
 export interface GridGhostsConfig {
@@ -13,6 +13,7 @@ export interface GridGhostsConfig {
 
 const CARD_ATTR = 'data-quiettube-skeleton';
 const CARD_CLASS = 'quiettube-skeleton-card';
+const ROW_Y_TOLERANCE_PX = 12;
 
 let active = false;
 let columns = 4;
@@ -50,12 +51,17 @@ function cleanupAll(): void {
   document.querySelectorAll(`[${CARD_ATTR}]`).forEach((el) => el.remove());
 }
 
-/** Visible videos in the current grid run (after the last full-width break). */
-function countVideosInCurrentRun(contents: Element, continuation: Element): number {
-  let total = 0;
+/** Visible video items before continuation, in DOM order (flattened rows). */
+function collectVideosBefore(contents: Element, continuation: Element): HTMLElement[] {
+  const items: HTMLElement[] = [];
 
+  const pushItem = (el: Element): void => {
+    if (el instanceof HTMLElement && isDisplayed(el)) items.push(el);
+  };
+
+  // After a full-width break, only keep items from the newest run.
   const reset = (): void => {
-    total = 0;
+    items.length = 0;
   };
 
   for (const child of contents.children) {
@@ -72,7 +78,7 @@ function countVideosInCurrentRun(contents: Element, continuation: Element): numb
     }
 
     if (child.tagName === 'YTD-RICH-ITEM-RENDERER') {
-      if (isDisplayed(child)) total += 1;
+      pushItem(child);
       continue;
     }
 
@@ -85,25 +91,42 @@ function countVideosInCurrentRun(contents: Element, continuation: Element): numb
           el.tagName === 'YTD-RICH-GRID-GROUP'
         ) {
           reset();
-        } else if (el.tagName === 'YTD-RICH-ITEM-RENDERER' && isDisplayed(el)) {
-          total += 1;
+        } else if (el.tagName === 'YTD-RICH-ITEM-RENDERER') {
+          pushItem(el);
         }
       }
     }
   }
 
-  return total;
+  return items;
 }
 
 /**
- * Fill empty slots on the last video row only. If that row is already full,
- * show exactly one complete skeleton row while more results load — never a
- * trailing partial row (gap + columns was wrapping a leftover card).
+ * How many skeleton cards to place:
+ * - If the last visible video row is incomplete → fill only its empty slots
+ * - If it is already full → one complete skeleton row for loading
  */
 function skeletonCount(contents: Element, continuation: Element): number {
-  const videos = countVideosInCurrentRun(contents, continuation);
-  const rem = videos % columns;
-  const gap = rem === 0 ? 0 : columns - rem;
+  // Measure without our skeletons so they don't affect the last-row cluster.
+  removeSkeletonsIn(contents);
+
+  const videos = collectVideosBefore(contents, continuation);
+  if (videos.length === 0) return columns;
+
+  const tops = videos.map((el) => el.getBoundingClientRect().top);
+  const lastTop = Math.max(...tops);
+  // Unlaid-out nodes report 0,0 — fall back to modulo.
+  const laidOut = tops.some((top) => top !== 0 || videos.some((v) => v.getBoundingClientRect().height > 0));
+
+  let lastRowCount: number;
+  if (!laidOut) {
+    lastRowCount = videos.length % columns || columns;
+  } else {
+    lastRowCount = tops.filter((top) => Math.abs(top - lastTop) <= ROW_Y_TOLERANCE_PX).length;
+  }
+
+  lastRowCount = Math.max(0, Math.min(columns, lastRowCount));
+  const gap = columns - lastRowCount;
   return gap === 0 ? columns : gap;
 }
 
@@ -116,7 +139,6 @@ function ensureSkeletonsFor(continuation: Element): void {
     ...contents.querySelectorAll(`:scope > [${CARD_ATTR}]`),
   ] as HTMLElement[];
 
-  // Keep cards packed immediately before this continuation.
   const frag = document.createDocumentFragment();
   const cards: HTMLElement[] = existing.slice(0, needed);
 
@@ -131,7 +153,6 @@ function scanGrid(grid: Element): void {
   const contents = grid.querySelector(':scope > #contents');
   if (!contents) return;
 
-  // Drop orphans, then rebuild for each continuation.
   const continuations = [
     ...contents.querySelectorAll(':scope > ytd-continuation-item-renderer'),
   ];
@@ -140,7 +161,6 @@ function scanGrid(grid: Element): void {
     return;
   }
 
-  // One skeleton pack before the last continuation (feed loading marker).
   const continuation = continuations[continuations.length - 1]!;
   ensureSkeletonsFor(continuation);
 }
@@ -153,8 +173,11 @@ function scheduleScan(): void {
   if (scanScheduled) return;
   scanScheduled = true;
   requestAnimationFrame(() => {
-    scanScheduled = false;
-    if (active) scanAll();
+    // Second frame so YouTube's row layout has settled before we measure.
+    requestAnimationFrame(() => {
+      scanScheduled = false;
+      if (active) scanAll();
+    });
   });
 }
 
@@ -182,7 +205,6 @@ function onMutations(mutations: MutationRecord[]): void {
   for (const mutation of mutations) {
     for (const node of mutation.removedNodes) {
       if (!(node instanceof HTMLElement)) continue;
-      // Ignore our own skeleton churn.
       if (node.hasAttribute?.(CARD_ATTR)) continue;
       if (isGridRelated(node)) shouldScan = true;
     }
@@ -220,7 +242,7 @@ export function configureGridGhosts(config: GridGhostsConfig): void {
 
   active = true;
   startObserver();
-  scanAll();
+  scheduleScan();
 }
 
 export function isGridGhostsActive(): boolean {
