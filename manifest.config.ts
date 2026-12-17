@@ -21,6 +21,12 @@ export default defineManifest({
       run_at: 'document_start',
     },
   ],
+  web_accessible_resources: [
+    {
+      resources: ['pageGrid.js'],
+      matches: ['*://*.youtube.com/*'],
+    },
+  ],
   action: {
     default_title: '__MSG_actionTitle__',
     default_popup: 'src/popup.html',

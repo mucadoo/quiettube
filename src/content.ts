@@ -8,6 +8,80 @@ import { configurePlayerOverlays } from './playerOverlays';
 import './playerOverlays.css';
 
 const STYLE_ID = 'quiettube-style';
+const PAGE_SCRIPT_ID = 'quiettube-page-grid';
+const ITEMS_ATTR = 'data-quiettube-items-per-row';
+
+function buildItemsPerRowCss(count: number): string {
+  return `
+ytd-rich-grid-renderer,
+html {
+  --ytd-rich-grid-items-per-row: ${count} !important;
+  --ytd-rich-grid-posts-per-row: ${count} !important;
+}
+
+/* Own the grid so rows fill completely instead of leaving a broken last row. */
+ytd-rich-grid-renderer > #contents {
+  display: grid !important;
+  grid-template-columns: repeat(${count}, minmax(0, 1fr)) !important;
+  column-gap: var(--ytd-rich-grid-item-margin, 16px) !important;
+  row-gap: var(--ytd-rich-grid-row-margin, 32px) !important;
+  align-items: start !important;
+}
+
+ytd-rich-grid-renderer > #contents > ytd-rich-grid-row,
+ytd-rich-grid-renderer > #contents > ytd-rich-grid-row > #contents {
+  display: contents !important;
+}
+
+ytd-rich-grid-renderer > #contents > ytd-rich-item-renderer,
+ytd-rich-grid-renderer > #contents > ytd-rich-grid-row > #contents > ytd-rich-item-renderer {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  margin: 0 !important;
+}
+
+ytd-rich-grid-renderer > #contents > ytd-rich-section-renderer,
+ytd-rich-grid-renderer > #contents > ytd-continuation-item-renderer,
+ytd-rich-grid-renderer > #contents > ytd-rich-grid-group,
+ytd-rich-grid-renderer > #contents > ytd-rich-grid-row > #contents > ytd-rich-section-renderer,
+ytd-rich-grid-renderer > #contents > ytd-rich-grid-row > #contents > ytd-continuation-item-renderer,
+ytd-rich-grid-renderer > #contents > ytd-rich-grid-row > #contents > ytd-rich-grid-group {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+  max-width: none !important;
+}
+
+/* Initial home skeleton must match the same column count. */
+#home-page-skeleton #home-container-media {
+  display: grid !important;
+  grid-template-columns: repeat(${count}, minmax(0, 1fr)) !important;
+  column-gap: 16px !important;
+  row-gap: 32px !important;
+}
+
+#home-page-skeleton .rich-grid-media-skeleton,
+#home-page-skeleton .rich-shelf-videos .rich-grid-media-skeleton,
+#home-page-skeleton #home-container-media .rich-grid-media-skeleton {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  flex: none !important;
+  margin: 0 !important;
+}
+
+/*
+ * Bottom-of-feed ghost cards stay sized for YouTube's native column count and
+ * collapse into a broken partial row. Hide them; continuation still loads more.
+ */
+ytd-continuation-item-renderer ytd-ghost-grid-renderer,
+ytd-ghost-grid-renderer {
+  display: none !important;
+}
+`.trim();
+}
 
 function buildCss(settings: Settings): string {
   if (!settings.enabled) return '';
@@ -48,9 +122,7 @@ ytd-thumbnail:hover img, yt-thumbnail-view-model:hover img {
 
   if (settings.itemsPerRow > 0) {
     const count = Math.min(8, Math.max(1, Math.floor(settings.itemsPerRow)));
-    rules.push(
-      `ytd-rich-grid-renderer {\n  --ytd-rich-grid-items-per-row: ${count} !important;\n}`,
-    );
+    rules.push(buildItemsPerRowCss(count));
   }
 
   return rules.join('\n\n');
@@ -66,8 +138,29 @@ function applyCss(css: string): void {
   style.textContent = css;
 }
 
+function ensurePageGridScript(): void {
+  if (document.getElementById(PAGE_SCRIPT_ID)) return;
+  const script = document.createElement('script');
+  script.id = PAGE_SCRIPT_ID;
+  script.src = chrome.runtime.getURL('pageGrid.js');
+  script.async = false;
+  (document.head ?? document.documentElement).appendChild(script);
+}
+
+function syncItemsPerRowAttr(settings: Settings): void {
+  const enabled = settings.enabled && settings.itemsPerRow > 0;
+  if (enabled) {
+    const count = Math.min(8, Math.max(1, Math.floor(settings.itemsPerRow)));
+    ensurePageGridScript();
+    document.documentElement.setAttribute(ITEMS_ATTR, String(count));
+  } else {
+    document.documentElement.removeAttribute(ITEMS_ATTR);
+  }
+}
+
 function applySettings(settings: Settings): void {
   applyCss(buildCss(settings));
+  syncItemsPerRowAttr(settings);
   configureSpeedControl({
     enabled: settings.enabled && settings.speedControl,
     showBarButtons: settings.enabled && settings.speedBarButtons,

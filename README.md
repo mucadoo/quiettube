@@ -104,7 +104,7 @@ npm run build
 ```
 
 - Boolean toggles compile into a single `display: none !important` rule block.
-- **Items per row** overrides YouTube's native CSS custom property `--ytd-rich-grid-items-per-row` on `ytd-rich-grid-renderer`.
+- **Items per row** owns the rich grid layout (CSS grid + Polymer `calcElementsPerRow` patch) so loaded rows and the home skeleton stay aligned, without broken bottom skeleton rows.
 - Because everything lives in one `<style>` tag, YouTube's client-side route transitions require no re-injection.
 
 ---
