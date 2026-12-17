@@ -1,57 +1,94 @@
 /**
- * YouTube keeps loading skeletons inside ytd-continuation-item-renderer, which
- * cannot participate in a flattened CSS grid. Clone .ghost-grid next to the
- * continuation so cards flow into empty slots (Control Panel for YouTube approach).
+ * Fill empty rich-grid slots with QuietTube skeleton cards.
+ * YouTube's native ghosts live inside ytd-continuation-item-renderer and cannot
+ * participate in a flattened CSS grid, so we render our own placeholders.
  */
 
 export interface GridGhostsConfig {
   enabled: boolean;
-  /** Items per row; used to show one full skeleton row. */
+  /** Items per row; used to size/fill one skeleton row. */
   count: number;
 }
 
-const CLONE_ATTR = 'data-quiettube-ghost-clone';
+const ROW_ATTR = 'data-quiettube-skeleton-row';
+const CARD_CLASS = 'quiettube-skeleton-card';
 
 let active = false;
 let columns = 4;
 let observer: MutationObserver | null = null;
-const cloneByContinuation = new WeakMap<Element, HTMLElement>();
+const rowByContinuation = new WeakMap<Element, HTMLElement>();
 
-function cleanupClone(continuation: Element): void {
-  const clone = cloneByContinuation.get(continuation);
-  if (clone?.isConnected) clone.remove();
-  cloneByContinuation.delete(continuation);
+function cleanupRow(continuation: Element): void {
+  const row = rowByContinuation.get(continuation);
+  if (row?.isConnected) row.remove();
+  rowByContinuation.delete(continuation);
 }
 
-function cleanupAllClones(): void {
-  document.querySelectorAll(`[${CLONE_ATTR}]`).forEach((el) => el.remove());
+function cleanupAllRows(): void {
+  document.querySelectorAll(`[${ROW_ATTR}]`).forEach((el) => el.remove());
 }
 
-function cloneGhostsFor(continuation: Element): void {
-  cleanupClone(continuation);
+function createCard(): HTMLElement {
+  const card = document.createElement('div');
+  card.className = CARD_CLASS;
+  card.setAttribute('aria-hidden', 'true');
+  card.innerHTML = `
+    <div class="${CARD_CLASS}__thumb"></div>
+    <div class="${CARD_CLASS}__meta">
+      <div class="${CARD_CLASS}__avatar"></div>
+      <div class="${CARD_CLASS}__text">
+        <div class="${CARD_CLASS}__line ${CARD_CLASS}__line--title"></div>
+        <div class="${CARD_CLASS}__line ${CARD_CLASS}__line--sub"></div>
+        <div class="${CARD_CLASS}__line ${CARD_CLASS}__line--sub ${CARD_CLASS}__line--short"></div>
+      </div>
+    </div>
+  `;
+  return card;
+}
 
-  const source = continuation.querySelector<HTMLElement>(
-    '.ghost-grid.ytd-ghost-grid-renderer, .ghost-grid',
-  );
-  if (!source) return;
+function countVideosBefore(continuation: Element): number {
+  const contents = continuation.parentElement;
+  if (!contents) return 0;
 
-  const clone = source.cloneNode(true) as HTMLElement;
-  clone.setAttribute(CLONE_ATTR, '1');
-
-  const existing = [...clone.querySelectorAll<HTMLElement>('.ghost-card')];
-  if (existing.length === 0) return;
-
-  // Pad to one full row so every empty slot in the last row gets a skeleton.
-  const template = existing[0]!;
-  while (clone.querySelectorAll('.ghost-card').length < columns) {
-    clone.append(template.cloneNode(true));
+  let total = 0;
+  for (const child of contents.children) {
+    if (child === continuation) break;
+    if (child.tagName === 'YTD-RICH-ITEM-RENDERER') {
+      total += 1;
+      continue;
+    }
+    if (child.tagName === 'YTD-RICH-GRID-ROW') {
+      total += child.querySelectorAll(':scope > #contents > ytd-rich-item-renderer').length;
+    }
   }
-  clone.querySelectorAll<HTMLElement>('.ghost-card').forEach((card, index) => {
-    card.style.display = index < columns ? '' : 'none';
-  });
+  return total;
+}
 
-  continuation.insertAdjacentElement('afterend', clone);
-  cloneByContinuation.set(continuation, clone);
+function emptySlotsInLastRow(continuation: Element): number {
+  const videos = countVideosBefore(continuation);
+  const rem = videos % columns;
+  // Fill the incomplete last row; if the last row is already full, show a full skeleton row.
+  return rem === 0 ? columns : columns - rem;
+}
+
+function ensureSkeletonRow(continuation: Element): void {
+  const parent = continuation.parentElement;
+  if (!parent) return;
+
+  const needed = emptySlotsInLastRow(continuation);
+  let row = rowByContinuation.get(continuation);
+
+  if (!row || !row.isConnected) {
+    row = document.createElement('div');
+    row.setAttribute(ROW_ATTR, '1');
+    continuation.insertAdjacentElement('afterend', row);
+    rowByContinuation.set(continuation, row);
+  } else if (row.previousElementSibling !== continuation) {
+    continuation.insertAdjacentElement('afterend', row);
+  }
+
+  while (row.children.length < needed) row.append(createCard());
+  while (row.children.length > needed) row.lastElementChild?.remove();
 }
 
 function scanGrid(grid: Element): void {
@@ -59,7 +96,7 @@ function scanGrid(grid: Element): void {
   if (!contents) return;
 
   contents.querySelectorAll(':scope > ytd-continuation-item-renderer').forEach((continuation) => {
-    cloneGhostsFor(continuation);
+    ensureSkeletonRow(continuation);
   });
 }
 
@@ -67,24 +104,39 @@ function scanAll(): void {
   document.querySelectorAll('ytd-rich-grid-renderer').forEach((grid) => scanGrid(grid));
 }
 
+function isGridRelated(node: Node): boolean {
+  if (!(node instanceof HTMLElement)) return false;
+  const tag = node.tagName;
+  if (
+    tag === 'YTD-CONTINUATION-ITEM-RENDERER' ||
+    tag === 'YTD-RICH-ITEM-RENDERER' ||
+    tag === 'YTD-RICH-GRID-ROW' ||
+    tag === 'YTD-RICH-GRID-RENDERER'
+  ) {
+    return true;
+  }
+  return Boolean(
+    node.querySelector?.(
+      'ytd-continuation-item-renderer, ytd-rich-item-renderer, ytd-rich-grid-renderer',
+    ),
+  );
+}
+
 function onMutations(mutations: MutationRecord[]): void {
+  let shouldScan = false;
+
   for (const mutation of mutations) {
     for (const node of mutation.removedNodes) {
       if (!(node instanceof HTMLElement)) continue;
-      if (node.tagName === 'YTD-CONTINUATION-ITEM-RENDERER') cleanupClone(node);
+      if (node.tagName === 'YTD-CONTINUATION-ITEM-RENDERER') cleanupRow(node);
+      else if (isGridRelated(node)) shouldScan = true;
     }
     for (const node of mutation.addedNodes) {
-      if (!(node instanceof HTMLElement)) continue;
-      if (node.tagName === 'YTD-CONTINUATION-ITEM-RENDERER') {
-        cloneGhostsFor(node);
-      } else if (node.tagName === 'YTD-RICH-GRID-RENDERER') {
-        scanGrid(node);
-      } else {
-        node.querySelectorAll?.('ytd-continuation-item-renderer').forEach((el) => cloneGhostsFor(el));
-        node.querySelectorAll?.('ytd-rich-grid-renderer').forEach((el) => scanGrid(el));
-      }
+      if (isGridRelated(node)) shouldScan = true;
     }
   }
+
+  if (shouldScan) scanAll();
 }
 
 function startObserver(): void {
@@ -105,7 +157,7 @@ export function configureGridGhosts(config: GridGhostsConfig): void {
   if (!next) {
     active = false;
     stopObserver();
-    cleanupAllClones();
+    cleanupAllRows();
     return;
   }
 

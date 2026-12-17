@@ -54,7 +54,7 @@ ytd-rich-grid-renderer > #contents > ytd-rich-grid-row > #contents > ytd-rich-gr
 
 /*
  * Keep the continuation sentinel for infinite scroll as a full-width 1px bar
- * so it does not occupy a video column; cloned skeletons fill empty slots.
+ * so it does not occupy a video column; QuietTube skeletons fill empty slots.
  */
 ytd-rich-grid-renderer > #contents > ytd-continuation-item-renderer,
 ytd-rich-grid-renderer > #contents > ytd-rich-grid-row > #contents > ytd-continuation-item-renderer {
@@ -69,30 +69,83 @@ ytd-rich-grid-renderer > #contents > ytd-rich-grid-row > #contents > ytd-continu
   pointer-events: none !important;
 }
 
-/* Original ghosts stay inside the tiny continuation; clones fill the grid. */
+/* Hide native ghosts/spinner; we draw our own grid-fitting skeletons. */
 ytd-continuation-item-renderer ytd-ghost-grid-renderer,
-ytd-continuation-item-renderer .ghost-grid {
-  display: none !important;
-}
-
+ytd-continuation-item-renderer .ghost-grid,
 ytd-continuation-item-renderer tp-yt-paper-spinner,
 ytd-continuation-item-renderer #spinner,
 ytd-continuation-item-renderer yt-loading-icon {
   display: none !important;
 }
 
-/* Cloned skeleton row — cards participate in the same CSS grid as videos. */
-[data-quiettube-ghost-clone="1"].ghost-grid,
-.ghost-grid[data-quiettube-ghost-clone="1"] {
+/* Synthetic skeleton row — cards participate in the same CSS grid as videos. */
+[data-quiettube-skeleton-row] {
   display: contents !important;
 }
 
-[data-quiettube-ghost-clone="1"] .ghost-card {
+.quiettube-skeleton-card {
   box-sizing: border-box !important;
   width: 100% !important;
   min-width: 0 !important;
   max-width: none !important;
   margin: 0 !important;
+}
+
+.quiettube-skeleton-card__thumb {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  background: var(--yt-spec-additive-background, rgba(255, 255, 255, 0.1));
+  animation: quiettube-skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.quiettube-skeleton-card__meta {
+  display: flex;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.quiettube-skeleton-card__avatar {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--yt-spec-additive-background, rgba(255, 255, 255, 0.1));
+  animation: quiettube-skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.quiettube-skeleton-card__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.quiettube-skeleton-card__line {
+  height: 12px;
+  border-radius: 4px;
+  background: var(--yt-spec-additive-background, rgba(255, 255, 255, 0.1));
+  animation: quiettube-skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.quiettube-skeleton-card__line--title {
+  width: 92%;
+  height: 14px;
+}
+
+.quiettube-skeleton-card__line--sub {
+  width: 70%;
+}
+
+.quiettube-skeleton-card__line--short {
+  width: 45%;
+}
+
+@keyframes quiettube-skeleton-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
 }
 
 /* Initial home skeleton must match the same column count. */
