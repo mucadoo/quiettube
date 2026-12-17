@@ -221,26 +221,20 @@ function ensureStyle(): void {
   font-variant-numeric: tabular-nums;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
 }
-#${BAR_ID} {
-  display: inline-flex;
-  align-items: stretch;
-  height: 100%;
-  vertical-align: top;
+button.ytp-button.qt-speed-bar-readout {
+  width: 40px !important;
+  min-width: 40px !important;
+  font-family: "YouTube Sans", Roboto, Arial, sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.02em !important;
+  font-variant-numeric: tabular-nums !important;
+  color: #fff !important;
+  pointer-events: none !important;
+  cursor: default !important;
 }
-#${BAR_ID} .ytp-button {
-  float: none;
-}
-#${BAR_ID} .qt-speed-bar-readout.ytp-button {
-  width: auto;
-  min-width: 40px;
-  padding: 0 2px;
-  font-family: "YouTube Sans", Roboto, Arial, sans-serif;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  color: #fff;
-  pointer-events: none;
+button.ytp-button.qt-speed-bar-btn {
+  width: 36px !important;
 }
 `;
   (document.head ?? document.documentElement).appendChild(style);
@@ -251,10 +245,10 @@ function ytpSvgIcon(pathD: string): string {
 }
 
 /** Matches YouTube chrome icon weight (36×36 viewBox). */
-const ICON_DECREASE =
-  'M11 17h14v2H11z';
-const ICON_INCREASE =
-  'M17 11h2v6h6v2h-6v6h-2v-6H11v-2h6z';
+const ICON_DECREASE = 'M11 17h14v2H11z';
+const ICON_INCREASE = 'M17 11h2v6h6v2h-6v6h-2v-6H11v-2h6z';
+const BAR_ATTR = 'data-quiettube-speed-bar';
+let barRetryTimers: number[] = [];
 
 function formatBarReadout(speed: number): string {
   const rounded = Math.round(speed * 100) / 100;
@@ -262,7 +256,9 @@ function formatBarReadout(speed: number): string {
 }
 
 function updateSpeedBar(): void {
-  const readout = document.querySelector<HTMLElement>(`#${BAR_ID} .qt-speed-bar-readout`);
+  const readout = document.querySelector<HTMLElement>(
+    `button.ytp-button.qt-speed-bar-readout[${BAR_ATTR}]`,
+  );
   if (!readout) return;
   const rate = getVideo()?.playbackRate ?? preferredSpeed;
   readout.textContent = formatBarReadout(rate);
@@ -277,20 +273,56 @@ function stepBarSpeed(delta: number): void {
   updateSpeedBar();
 }
 
-function removeSpeedBar(): void {
-  document.getElementById(BAR_ID)?.remove();
-  barObserver?.disconnect();
-  barObserver = null;
+function clearBarRetries(): void {
+  for (const id of barRetryTimers) window.clearTimeout(id);
+  barRetryTimers = [];
   if (barInjectTimer !== null) {
     window.clearTimeout(barInjectTimer);
     barInjectTimer = null;
   }
 }
 
+function removeSpeedBar(): void {
+  document.querySelectorAll(`[${BAR_ATTR}]`).forEach((el) => el.remove());
+  document.getElementById(BAR_ID)?.remove();
+  barObserver?.disconnect();
+  barObserver = null;
+  clearBarRetries();
+}
+
+function getRightControls(): HTMLElement | null {
+  const roots: Array<ParentNode> = [document];
+  const player =
+    document.querySelector('#movie_player') ??
+    document.querySelector('.html5-video-player') ??
+    document.querySelector('ytd-player');
+  if (player) {
+    roots.unshift(player);
+    if (player instanceof Element && player.shadowRoot) roots.unshift(player.shadowRoot);
+  }
+
+  const selectors = [
+    '.ytp-right-controls-right',
+    '.ytp-chrome-controls .ytp-right-controls',
+    '.ytp-right-controls',
+    '.ytp-chrome-controls',
+  ];
+
+  for (const root of roots) {
+    for (const sel of selectors) {
+      const el = root.querySelector<HTMLElement>(sel);
+      if (el) return el;
+    }
+  }
+  return document.querySelector<HTMLElement>(selectors.join(', '));
+}
+
 function createSpeedBarButton(kind: 'dec' | 'inc' | 'readout'): HTMLButtonElement {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'ytp-button';
+  btn.setAttribute(BAR_ATTR, kind);
+
   if (kind === 'readout') {
     btn.classList.add('qt-speed-bar-readout');
     btn.tabIndex = -1;
@@ -298,14 +330,13 @@ function createSpeedBarButton(kind: 'dec' | 'inc' | 'readout'): HTMLButtonElemen
     btn.textContent = formatBarReadout(preferredSpeed);
     return btn;
   }
+
   btn.classList.add('qt-speed-bar-btn');
   if (kind === 'dec') {
-    btn.dataset.qtSpeed = 'dec';
     btn.setAttribute('aria-label', 'Decrease playback speed');
     btn.setAttribute('title', 'Decrease playback speed');
     btn.innerHTML = ytpSvgIcon(ICON_DECREASE);
   } else {
-    btn.dataset.qtSpeed = 'inc';
     btn.setAttribute('aria-label', 'Increase playback speed');
     btn.setAttribute('title', 'Increase playback speed');
     btn.innerHTML = ytpSvgIcon(ICON_INCREASE);
@@ -318,37 +349,41 @@ function createSpeedBarButton(kind: 'dec' | 'inc' | 'readout'): HTMLButtonElemen
   return btn;
 }
 
-function injectSpeedBar(): void {
+function injectSpeedBar(): boolean {
   if (!showBarButtons) {
     removeSpeedBar();
-    return;
+    return false;
   }
   ensureStyle();
 
-  const existing = document.getElementById(BAR_ID);
-  if (existing) {
+  if (document.querySelector(`[${BAR_ATTR}]`)) {
     updateSpeedBar();
-    return;
+    return true;
   }
 
-  const right =
-    document.querySelector<HTMLElement>('.ytp-chrome-controls .ytp-right-controls') ??
-    document.querySelector<HTMLElement>('.ytp-right-controls');
-  if (!right) return;
+  const controls = getRightControls();
+  if (!controls) return false;
 
-  const wrap = document.createElement('div');
-  wrap.id = BAR_ID;
-  wrap.append(
-    createSpeedBarButton('dec'),
-    createSpeedBarButton('readout'),
-    createSpeedBarButton('inc'),
-  );
+  const dec = createSpeedBarButton('dec');
+  const readout = createSpeedBarButton('readout');
+  const inc = createSpeedBarButton('inc');
 
-  const settingsBtn = right.querySelector('.ytp-settings-button');
-  if (settingsBtn) right.insertBefore(wrap, settingsBtn);
-  else right.append(wrap);
+  // Insert as direct children (YouTube floats .ytp-button). Place before settings.
+  const settingsBtn =
+    controls.querySelector('.ytp-settings-button') ??
+    controls.querySelector('button[aria-label*="Settings" i]');
+
+  const anchor = settingsBtn ?? controls.firstChild;
+  if (anchor) {
+    controls.insertBefore(dec, anchor);
+    controls.insertBefore(readout, anchor);
+    controls.insertBefore(inc, anchor);
+  } else {
+    controls.append(dec, readout, inc);
+  }
 
   updateSpeedBar();
+  return true;
 }
 
 function scheduleInjectSpeedBar(): void {
@@ -356,15 +391,31 @@ function scheduleInjectSpeedBar(): void {
   if (barInjectTimer !== null) return;
   barInjectTimer = window.setTimeout(() => {
     barInjectTimer = null;
-    injectSpeedBar();
-  }, 100);
+    if (!injectSpeedBar()) {
+      // Controls not ready / rebuilt — keep trying briefly.
+      ensureBarRetries();
+    }
+  }, 50);
+}
+
+function ensureBarRetries(): void {
+  if (!showBarButtons || barRetryTimers.length > 0) return;
+  for (const ms of [200, 500, 1000, 2000, 3500, 5000]) {
+    barRetryTimers.push(
+      window.setTimeout(() => {
+        if (!showBarButtons) return;
+        if (document.querySelector(`[${BAR_ATTR}]`)) return;
+        injectSpeedBar();
+      }, ms),
+    );
+  }
 }
 
 function ensureBarObserver(): void {
   if (barObserver || !showBarButtons) return;
   barObserver = new MutationObserver(() => {
     if (!showBarButtons) return;
-    if (!document.getElementById(BAR_ID)) scheduleInjectSpeedBar();
+    if (!document.querySelector(`[${BAR_ATTR}]`)) scheduleInjectSpeedBar();
   });
   barObserver.observe(document.documentElement, { childList: true, subtree: true });
 }
@@ -858,7 +909,8 @@ export function configureSpeedControl(config: SpeedConfig): void {
 
   if (config.showBarButtons) {
     ensureBarObserver();
-    injectSpeedBar();
+    clearBarRetries();
+    if (!injectSpeedBar()) ensureBarRetries();
   } else {
     removeSpeedBar();
   }
