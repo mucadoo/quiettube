@@ -236,7 +236,7 @@ function ensureStyle(): void {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
+  width: 32px;
   height: 36px;
   padding: 0;
   border: none;
@@ -252,9 +252,15 @@ function ensureStyle(): void {
   background: rgba(255, 255, 255, 0.1);
 }
 #${BAR_ID} .qt-speed-bar-btn svg {
-  width: 24px;
-  height: 24px;
+  width: 28px !important;
+  height: 28px !important;
+  display: block !important;
   pointer-events: none;
+  overflow: visible;
+}
+#${BAR_ID} .qt-speed-bar-btn svg path {
+  fill: #fff !important;
+  fill-opacity: 1 !important;
 }
 #${BAR_ID} .qt-speed-bar-readout {
   display: inline-flex;
@@ -278,16 +284,33 @@ function ensureStyle(): void {
   (document.head ?? document.documentElement).appendChild(style);
 }
 
-function ytpSvgIcon(pathD: string): string {
-  // Same 36×36 chrome icon canvas YouTube uses on ytp-button SVGs.
-  return `<svg viewBox="0 0 36 36" width="100%" height="100%" aria-hidden="true"><path d="${pathD}" fill="#fff"></path></svg>`;
-}
-
 /** Matches YouTube chrome icon weight (36×36 viewBox). */
 const ICON_DECREASE = 'M12 17h12v2H12z';
 const ICON_INCREASE = 'M17 12h2v5h5v2h-5v5h-2v-5h-5v-2h5z';
 const BAR_ATTR = 'data-quiettube-speed-bar';
 let barRetryTimers: number[] = [];
+
+function createChromeIcon(pathD: string): SVGSVGElement {
+  // createElementNS — innerHTML SVGs often end up with no painted fill under YT chrome CSS.
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 36 36');
+  svg.setAttribute('width', '28');
+  svg.setAttribute('height', '28');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', pathD);
+  path.setAttribute('fill', '#fff');
+  path.setAttribute('fill-opacity', '1');
+  // YouTube paints many chrome icons via this class.
+  path.setAttribute('class', 'ytp-svg-fill');
+  path.style.fill = '#fff';
+  path.style.fillOpacity = '1';
+
+  svg.append(path);
+  return svg;
+}
 
 function formatBarReadout(speed: number): string {
   const rounded = Math.round(speed * 100) / 100;
@@ -368,7 +391,7 @@ function createSpeedBarCluster(): HTMLElement {
   dec.className = 'qt-speed-bar-btn';
   dec.setAttribute('aria-label', 'Decrease playback speed');
   dec.setAttribute('title', 'Decrease speed');
-  dec.innerHTML = ytpSvgIcon(ICON_DECREASE);
+  dec.append(createChromeIcon(ICON_DECREASE));
   dec.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -384,7 +407,7 @@ function createSpeedBarCluster(): HTMLElement {
   inc.className = 'qt-speed-bar-btn';
   inc.setAttribute('aria-label', 'Increase playback speed');
   inc.setAttribute('title', 'Increase speed');
-  inc.innerHTML = ytpSvgIcon(ICON_INCREASE);
+  inc.append(createChromeIcon(ICON_INCREASE));
   inc.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
