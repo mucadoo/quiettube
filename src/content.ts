@@ -4,6 +4,7 @@ import { configureSpeedControl } from './speedControl';
 import { configurePlayerShortcuts } from './shortcuts';
 import { configureCustomFeedEditor } from './customFeedEditor';
 import { configurePlayerOverlays } from './playerOverlays';
+import { configureGridGhosts } from './gridGhosts';
 // Declutter-style gated CSS (html.quiettube-hide-*); CRXJS injects as content CSS.
 import './playerOverlays.css';
 
@@ -43,14 +44,55 @@ ytd-rich-grid-renderer > #contents > ytd-rich-grid-row > #contents > ytd-rich-it
 }
 
 ytd-rich-grid-renderer > #contents > ytd-rich-section-renderer,
-ytd-rich-grid-renderer > #contents > ytd-continuation-item-renderer,
 ytd-rich-grid-renderer > #contents > ytd-rich-grid-group,
 ytd-rich-grid-renderer > #contents > ytd-rich-grid-row > #contents > ytd-rich-section-renderer,
-ytd-rich-grid-renderer > #contents > ytd-rich-grid-row > #contents > ytd-continuation-item-renderer,
 ytd-rich-grid-renderer > #contents > ytd-rich-grid-row > #contents > ytd-rich-grid-group {
   grid-column: 1 / -1 !important;
   width: 100% !important;
   max-width: none !important;
+}
+
+/*
+ * Keep the continuation sentinel for infinite scroll as a full-width 1px bar
+ * so it does not occupy a video column; cloned skeletons fill empty slots.
+ */
+ytd-rich-grid-renderer > #contents > ytd-continuation-item-renderer,
+ytd-rich-grid-renderer > #contents > ytd-rich-grid-row > #contents > ytd-continuation-item-renderer {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+  max-width: none !important;
+  height: 1px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Original ghosts stay inside the tiny continuation; clones fill the grid. */
+ytd-continuation-item-renderer ytd-ghost-grid-renderer,
+ytd-continuation-item-renderer .ghost-grid {
+  display: none !important;
+}
+
+ytd-continuation-item-renderer tp-yt-paper-spinner,
+ytd-continuation-item-renderer #spinner,
+ytd-continuation-item-renderer yt-loading-icon {
+  display: none !important;
+}
+
+/* Cloned skeleton row — cards participate in the same CSS grid as videos. */
+[data-quiettube-ghost-clone="1"].ghost-grid,
+.ghost-grid[data-quiettube-ghost-clone="1"] {
+  display: contents !important;
+}
+
+[data-quiettube-ghost-clone="1"] .ghost-card {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  margin: 0 !important;
 }
 
 /* Initial home skeleton must match the same column count. */
@@ -70,15 +112,6 @@ ytd-rich-grid-renderer > #contents > ytd-rich-grid-row > #contents > ytd-rich-gr
   max-width: none !important;
   flex: none !important;
   margin: 0 !important;
-}
-
-/*
- * Bottom-of-feed ghost cards stay sized for YouTube's native column count and
- * collapse into a broken partial row. Hide them; continuation still loads more.
- */
-ytd-continuation-item-renderer ytd-ghost-grid-renderer,
-ytd-ghost-grid-renderer {
-  display: none !important;
 }
 `.trim();
 }
@@ -161,6 +194,13 @@ function syncItemsPerRowAttr(settings: Settings): void {
 function applySettings(settings: Settings): void {
   applyCss(buildCss(settings));
   syncItemsPerRowAttr(settings);
+
+  const itemsPerRowEnabled = settings.enabled && settings.itemsPerRow > 0;
+  const count = itemsPerRowEnabled
+    ? Math.min(8, Math.max(1, Math.floor(settings.itemsPerRow)))
+    : 0;
+  configureGridGhosts({ enabled: itemsPerRowEnabled, count });
+
   configureSpeedControl({
     enabled: settings.enabled && settings.speedControl,
     showBarButtons: settings.enabled && settings.speedBarButtons,
