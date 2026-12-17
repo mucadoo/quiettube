@@ -221,44 +221,82 @@ function ensureStyle(): void {
   font-variant-numeric: tabular-nums;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
 }
-button.ytp-button.qt-speed-bar-readout {
-  width: 40px !important;
-  min-width: 40px !important;
-  font-family: "YouTube Sans", Roboto, Arial, sans-serif !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  letter-spacing: -0.02em !important;
-  font-variant-numeric: tabular-nums !important;
-  color: #fff !important;
-  pointer-events: none !important;
-  cursor: default !important;
+#${BAR_ID}.ytp-button {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  width: auto !important;
+  min-width: 0 !important;
+  padding: 0 2px !important;
+  float: left;
+  vertical-align: top;
 }
-button.ytp-button.qt-speed-bar-btn {
-  width: 36px !important;
+#${BAR_ID} .qt-speed-bar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  opacity: 0.9;
+  transition: opacity 0.1s ease, background 0.1s ease;
+}
+#${BAR_ID} .qt-speed-bar-btn:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.1);
+}
+#${BAR_ID} .qt-speed-bar-btn svg {
+  width: 24px;
+  height: 24px;
+  pointer-events: none;
+}
+#${BAR_ID} .qt-speed-bar-readout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 28px;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-family: "YouTube Sans", "Roboto", Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  opacity: 0.95;
+  pointer-events: none;
+  user-select: none;
 }
 `;
   (document.head ?? document.documentElement).appendChild(style);
 }
 
 function ytpSvgIcon(pathD: string): string {
-  return `<svg height="100%" version="1.1" viewBox="0 0 36 36" width="100%" aria-hidden="true"><path d="${pathD}" fill="#fff"></path></svg>`;
+  // Same 36×36 chrome icon canvas YouTube uses on ytp-button SVGs.
+  return `<svg viewBox="0 0 36 36" width="100%" height="100%" aria-hidden="true"><path d="${pathD}" fill="#fff"></path></svg>`;
 }
 
 /** Matches YouTube chrome icon weight (36×36 viewBox). */
-const ICON_DECREASE = 'M11 17h14v2H11z';
-const ICON_INCREASE = 'M17 11h2v6h6v2h-6v6h-2v-6H11v-2h6z';
+const ICON_DECREASE = 'M12 17h12v2H12z';
+const ICON_INCREASE = 'M17 12h2v5h5v2h-5v5h-2v-5h-5v-2h5z';
 const BAR_ATTR = 'data-quiettube-speed-bar';
 let barRetryTimers: number[] = [];
 
 function formatBarReadout(speed: number): string {
   const rounded = Math.round(speed * 100) / 100;
-  return rounded === 1 ? '1x' : `${rounded}x`;
+  if (rounded === 1) return '1x';
+  return Number.isInteger(rounded) ? `${rounded}x` : `${rounded.toFixed(2)}x`;
 }
 
 function updateSpeedBar(): void {
-  const readout = document.querySelector<HTMLElement>(
-    `button.ytp-button.qt-speed-bar-readout[${BAR_ATTR}]`,
-  );
+  const readout = document.querySelector<HTMLElement>(`#${BAR_ID} .qt-speed-bar-readout`);
   if (!readout) return;
   const rate = getVideo()?.playbackRate ?? preferredSpeed;
   readout.textContent = formatBarReadout(rate);
@@ -283,14 +321,14 @@ function clearBarRetries(): void {
 }
 
 function removeSpeedBar(): void {
-  document.querySelectorAll(`[${BAR_ATTR}]`).forEach((el) => el.remove());
   document.getElementById(BAR_ID)?.remove();
+  document.querySelectorAll(`[${BAR_ATTR}]`).forEach((el) => el.remove());
   barObserver?.disconnect();
   barObserver = null;
   clearBarRetries();
 }
 
-function getRightControls(): HTMLElement | null {
+function getSpeedBarHost(): HTMLElement | null {
   const roots: Array<ParentNode> = [document];
   const player =
     document.querySelector('#movie_player') ??
@@ -301,11 +339,12 @@ function getRightControls(): HTMLElement | null {
     if (player instanceof Element && player.shadowRoot) roots.unshift(player.shadowRoot);
   }
 
+  // Prefer the left slot of the right controls (first extras), then whole right bar.
   const selectors = [
-    '.ytp-right-controls-right',
+    '.ytp-right-controls-left',
     '.ytp-chrome-controls .ytp-right-controls',
     '.ytp-right-controls',
-    '.ytp-chrome-controls',
+    '.ytp-right-controls-right',
   ];
 
   for (const root of roots) {
@@ -317,36 +356,43 @@ function getRightControls(): HTMLElement | null {
   return document.querySelector<HTMLElement>(selectors.join(', '));
 }
 
-function createSpeedBarButton(kind: 'dec' | 'inc' | 'readout'): HTMLButtonElement {
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'ytp-button';
-  btn.setAttribute(BAR_ATTR, kind);
+function createSpeedBarCluster(): HTMLElement {
+  const cluster = document.createElement('div');
+  cluster.id = BAR_ID;
+  cluster.className = 'ytp-button';
+  cluster.setAttribute(BAR_ATTR, 'cluster');
+  cluster.setAttribute('aria-label', 'Playback speed');
 
-  if (kind === 'readout') {
-    btn.classList.add('qt-speed-bar-readout');
-    btn.tabIndex = -1;
-    btn.setAttribute('aria-hidden', 'true');
-    btn.textContent = formatBarReadout(preferredSpeed);
-    return btn;
-  }
-
-  btn.classList.add('qt-speed-bar-btn');
-  if (kind === 'dec') {
-    btn.setAttribute('aria-label', 'Decrease playback speed');
-    btn.setAttribute('title', 'Decrease playback speed');
-    btn.innerHTML = ytpSvgIcon(ICON_DECREASE);
-  } else {
-    btn.setAttribute('aria-label', 'Increase playback speed');
-    btn.setAttribute('title', 'Increase playback speed');
-    btn.innerHTML = ytpSvgIcon(ICON_INCREASE);
-  }
-  btn.addEventListener('click', (e) => {
+  const dec = document.createElement('button');
+  dec.type = 'button';
+  dec.className = 'qt-speed-bar-btn';
+  dec.setAttribute('aria-label', 'Decrease playback speed');
+  dec.setAttribute('title', 'Decrease speed');
+  dec.innerHTML = ytpSvgIcon(ICON_DECREASE);
+  dec.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    stepBarSpeed(kind === 'dec' ? -BAR_STEP : BAR_STEP);
+    stepBarSpeed(-BAR_STEP);
   });
-  return btn;
+
+  const readout = document.createElement('span');
+  readout.className = 'qt-speed-bar-readout';
+  readout.textContent = formatBarReadout(preferredSpeed);
+
+  const inc = document.createElement('button');
+  inc.type = 'button';
+  inc.className = 'qt-speed-bar-btn';
+  inc.setAttribute('aria-label', 'Increase playback speed');
+  inc.setAttribute('title', 'Increase speed');
+  inc.innerHTML = ytpSvgIcon(ICON_INCREASE);
+  inc.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    stepBarSpeed(BAR_STEP);
+  });
+
+  cluster.append(dec, readout, inc);
+  return cluster;
 }
 
 function injectSpeedBar(): boolean {
@@ -356,31 +402,17 @@ function injectSpeedBar(): boolean {
   }
   ensureStyle();
 
-  if (document.querySelector(`[${BAR_ATTR}]`)) {
+  if (document.getElementById(BAR_ID)) {
     updateSpeedBar();
     return true;
   }
 
-  const controls = getRightControls();
-  if (!controls) return false;
+  const host = getSpeedBarHost();
+  if (!host) return false;
 
-  const dec = createSpeedBarButton('dec');
-  const readout = createSpeedBarButton('readout');
-  const inc = createSpeedBarButton('inc');
-
-  // Insert as direct children (YouTube floats .ytp-button). Place before settings.
-  const settingsBtn =
-    controls.querySelector('.ytp-settings-button') ??
-    controls.querySelector('button[aria-label*="Settings" i]');
-
-  const anchor = settingsBtn ?? controls.firstChild;
-  if (anchor) {
-    controls.insertBefore(dec, anchor);
-    controls.insertBefore(readout, anchor);
-    controls.insertBefore(inc, anchor);
-  } else {
-    controls.append(dec, readout, inc);
-  }
+  const cluster = createSpeedBarCluster();
+  // First control in the right bar group (before autoplay / captions / settings).
+  host.insertBefore(cluster, host.firstChild);
 
   updateSpeedBar();
   return true;
@@ -404,7 +436,7 @@ function ensureBarRetries(): void {
     barRetryTimers.push(
       window.setTimeout(() => {
         if (!showBarButtons) return;
-        if (document.querySelector(`[${BAR_ATTR}]`)) return;
+        if (document.getElementById(BAR_ID)) return;
         injectSpeedBar();
       }, ms),
     );
@@ -415,7 +447,7 @@ function ensureBarObserver(): void {
   if (barObserver || !showBarButtons) return;
   barObserver = new MutationObserver(() => {
     if (!showBarButtons) return;
-    if (!document.querySelector(`[${BAR_ATTR}]`)) scheduleInjectSpeedBar();
+    if (!document.getElementById(BAR_ID)) scheduleInjectSpeedBar();
   });
   barObserver.observe(document.documentElement, { childList: true, subtree: true });
 }
