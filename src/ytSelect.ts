@@ -51,11 +51,11 @@ function ensureDocClose(): void {
 }
 
 function positionFixedMenu(trigger: HTMLElement, menu: HTMLElement): void {
-  const margin = 8;
+  const margin = 6;
   const gap = 4;
   const rect = trigger.getBoundingClientRect();
-  const minWidth = Math.max(rect.width, 168);
-  const maxWidth = Math.min(280, window.innerWidth - margin * 2);
+  const minWidth = Math.max(rect.width, 132);
+  const maxWidth = Math.min(220, window.innerWidth - margin * 2);
   const width = Math.min(Math.max(minWidth, rect.width), maxWidth);
 
   menu.hidden = false;
@@ -70,9 +70,9 @@ function positionFixedMenu(trigger: HTMLElement, menu: HTMLElement): void {
   const fullHeight = menu.scrollHeight;
   const spaceBelow = window.innerHeight - rect.bottom - margin - gap;
   const spaceAbove = rect.top - margin - gap;
-  const openUp = spaceBelow < Math.min(fullHeight, 160) && spaceAbove > spaceBelow;
-  const available = Math.max(96, openUp ? spaceAbove : spaceBelow);
-  const height = Math.min(fullHeight, available, 240);
+  const openUp = spaceBelow < Math.min(fullHeight, 140) && spaceAbove > spaceBelow;
+  const available = Math.max(80, openUp ? spaceAbove : spaceBelow);
+  const height = Math.min(fullHeight, available, 200);
 
   let left = rect.right - width;
   left = Math.min(Math.max(margin, left), window.innerWidth - width - margin);

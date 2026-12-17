@@ -28,6 +28,16 @@
         --switch-h: 18px;
         --switch-knob: 14px;
         --switch-travel: 14px;
+        --select-pad-y: 4px;
+        --select-pad-x: 8px;
+        --select-font: 12px;
+        --select-option-h: 30px;
+        --select-menu-pad-y: 4px;
+        --select-check: 18px;
+        --select-chevron: 16px;
+        --select-radius: 8px;
+        --select-gap: 4px;
+        --select-inline-min: 84px;
       }
 
       html[data-size='comfortable'] {
@@ -51,6 +61,16 @@
         --switch-h: 19px;
         --switch-knob: 15px;
         --switch-travel: 15px;
+        --select-pad-y: 6px;
+        --select-pad-x: 10px;
+        --select-font: 12.5px;
+        --select-option-h: 34px;
+        --select-menu-pad-y: 6px;
+        --select-check: 20px;
+        --select-chevron: 17px;
+        --select-radius: 8px;
+        --select-gap: 6px;
+        --select-inline-min: 96px;
       }
 
       html[data-size='roomy'] {
@@ -74,6 +94,16 @@
         --switch-h: 20px;
         --switch-knob: 16px;
         --switch-travel: 16px;
+        --select-pad-y: 8px;
+        --select-pad-x: 12px;
+        --select-font: 13px;
+        --select-option-h: 40px;
+        --select-menu-pad-y: 8px;
+        --select-check: 24px;
+        --select-chevron: 18px;
+        --select-radius: 12px;
+        --select-gap: 8px;
+        --select-inline-min: 108px;
       }
 
       /* Light tokens (default + explicit light) */
@@ -512,11 +542,21 @@
         font-size: inherit;
       }
 
-      /* Settings: stack so long values (e.g. Português) stay fully readable */
+      /* Settings: label + compact control on one row */
       #settings-prefs .pref-row {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 6px;
+        gap: 8px;
+      }
+
+      #settings-prefs .pref-label {
+        flex: 0 1 auto;
+        min-width: 0;
+      }
+
+      #settings-prefs .yt-select {
+        flex: 0 1 auto;
+        width: auto;
+        max-width: 62%;
+        margin-left: auto;
       }
 
       .pref-label {
@@ -538,21 +578,22 @@
       }
 
       .yt-select__trigger {
-        display: flex;
+        display: inline-flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
-        width: 100%;
+        gap: var(--select-gap);
+        width: auto;
+        max-width: 100%;
         min-width: 0;
         background: var(--yt-chip);
         border: none;
-        border-radius: var(--yt-radius-chip);
-        padding: 8px 10px;
+        border-radius: var(--select-radius);
+        padding: var(--select-pad-y) var(--select-pad-x);
         color: var(--yt-text);
         font-family: inherit;
-        font-size: inherit;
+        font-size: var(--select-font);
         font-weight: 500;
-        line-height: 1.3;
+        line-height: 1.25;
         cursor: pointer;
         text-align: left;
       }
@@ -566,7 +607,7 @@
       }
 
       .yt-select__value {
-        flex: 1 1 auto;
+        flex: 0 1 auto;
         min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -575,8 +616,8 @@
 
       .yt-select__chevron {
         flex: 0 0 auto;
-        width: 18px;
-        height: 18px;
+        width: var(--select-chevron);
+        height: var(--select-chevron);
         fill: var(--yt-text-secondary);
       }
 
@@ -584,12 +625,12 @@
         box-sizing: border-box;
         overflow-x: hidden;
         overflow-y: auto;
-        padding: 8px 0;
+        padding: var(--select-menu-pad-y) 0;
         background: var(--yt-menu);
         color: var(--yt-text);
         border: 1px solid var(--yt-border);
-        border-radius: 12px;
-        box-shadow: 0 4px 32px rgba(0, 0, 0, 0.4);
+        border-radius: var(--select-radius);
+        box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
         scrollbar-width: thin;
         scrollbar-color: var(--yt-switch-off) transparent;
       }
@@ -601,15 +642,15 @@
       .yt-select__option {
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: 8px;
         width: 100%;
-        min-height: 40px;
-        padding: 0 12px 0 8px;
+        min-height: var(--select-option-h);
+        padding: 0 10px 0 6px;
         background: transparent;
         border: none;
         color: var(--yt-text);
         font-family: inherit;
-        font-size: 13px;
+        font-size: var(--select-font);
         font-weight: 400;
         text-align: left;
         cursor: pointer;
@@ -623,8 +664,8 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 24px;
-        height: 24px;
+        width: var(--select-check);
+        height: var(--select-check);
         flex: 0 0 auto;
         color: var(--yt-text);
         opacity: 0;
@@ -635,8 +676,8 @@
       }
 
       .yt-select__check svg {
-        width: 20px;
-        height: 20px;
+        width: calc(var(--select-check) - 2px);
+        height: calc(var(--select-check) - 2px);
         fill: currentColor;
       }
 
@@ -647,7 +688,7 @@
         white-space: nowrap;
       }
 
-      /* Inline row selects (items per row / shortcut prefs) stay compact */
+      /* Inline row selects (items per row / shortcut prefs) */
       .row .yt-select,
       #shortcuts-prefs .yt-select {
         flex: 0 1 auto;
@@ -656,9 +697,9 @@
       }
 
       .row .yt-select__trigger,
-      #shortcuts-prefs .yt-select__trigger {
-        width: auto;
-        min-width: 108px;
+      #shortcuts-prefs .yt-select__trigger,
+      #settings-prefs .yt-select__trigger {
+        min-width: var(--select-inline-min);
       }
 
       .shortcut-btn {
