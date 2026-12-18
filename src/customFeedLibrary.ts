@@ -253,8 +253,18 @@ async function pickOldestSlotChip(): Promise<HTMLElement | null> {
     if (chip && !isCreateCustomFeedChip(chip) && chipLabel(chip) !== 'All') return chip;
   }
   if (live[0]) return live[0];
+  // Prefer first known/library-named chip after All.
+  const after = chipsAfterAll();
+  const named = after.find((c) => {
+    const label = chipLabel(c);
+    return (
+      knownCustomFeedNames.has(label) ||
+      cachedEntries.some((e) => e.name.trim().toLowerCase() === label.toLowerCase())
+    );
+  });
+  if (named) return named;
   // At limit, custom feeds sit right after All — use the first as oldest fallback.
-  return chipsAfterAll()[0] ?? null;
+  return after[0] ?? null;
 }
 
 function chipsAfterAll(): HTMLElement[] {
@@ -817,8 +827,32 @@ async function openEditForm(chip: HTMLElement): Promise<boolean> {
 function countLiveCustomSlots(): number {
   const live = liveCustomFeedChips();
   if (live.length) return live.length;
-  // Fallback: known names present on the bar.
-  return chipsAfterAll().filter((c) => knownCustomFeedNames.has(chipLabel(c))).length;
+  // Fallback: known / library names present on the bar.
+  const named = chipsAfterAll().filter((c) => {
+    const label = chipLabel(c);
+    return (
+      knownCustomFeedNames.has(label) ||
+      cachedEntries.some((e) => e.name.trim().toLowerCase() === label.toLowerCase())
+    );
+  });
+  if (named.length) return named.length;
+  // Create chip present + 3 chips after All is the usual free-tier full state.
+  if (findCreateChip() && chipsAfterAll().length >= 3) return 3;
+  return 0;
+}
+
+async function replaceSlotWithPrompt(
+  previousName: string,
+  prompt: string,
+): Promise<boolean> {
+  const ok = await requestBridgeReplace(previousName, prompt);
+  if (ok) return true;
+  // DOM fallback if the page bridge fails.
+  const chip = findNativeChipByName(previousName);
+  if (!chip) return false;
+  const opened = await openEditForm(chip);
+  if (!opened) return false;
+  return fillPromptAndSubmit(prompt);
 }
 
 /** Apply a saved library feed into a YouTube slot (update in place, create, or replace oldest). */
@@ -836,15 +870,18 @@ export async function applyCustomFeed(entry: CustomFeedEntry): Promise<boolean> 
   autoSwapping = true;
   pendingReplaceEntry = null;
   setCustomFeedLibraryApplying(true);
+  showToast(`Applying “${entry.name}”…`);
   try {
     // Home chip bar can lag behind SPA navigation.
-    const barReady = await waitFor(() => Boolean(getChipBar()), 8000);
+    const barReady = await waitFor(() => Boolean(getChipBar() && getChipsSelector()), 8000);
     if (!barReady || !getChipBar()) {
       showToast('Open YouTube Home to apply a custom feed', true);
       return false;
     }
 
     ensureFeedBridgeScript();
+    // Give the page-world bridge a moment to install if it was just injected.
+    await sleep(100);
 
     // Prefer updating the live chip with the same name.
     const existing = findNativeChipByName(entry.name);
@@ -854,7 +891,7 @@ export async function applyCustomFeed(entry: CustomFeedEntry): Promise<boolean> 
         liveCustomFeedChips().some((c) => c === existing))
     ) {
       showToast(`Updating “${entry.name}”…`);
-      const ok = await requestBridgeReplace(entry.name, entry.prompt);
+      const ok = await replaceSlotWithPrompt(entry.name, entry.prompt);
       if (!ok) {
         showToast('Could not update that feed', true);
         return false;
@@ -866,39 +903,40 @@ export async function applyCustomFeed(entry: CustomFeedEntry): Promise<boolean> 
     }
 
     const slots = countLiveCustomSlots();
-    const atLimit = slots >= 3;
+    let atLimit = slots >= 3 || hasFeedLimitBanner();
 
-    if (atLimit) {
-      const oldest = await pickOldestSlotChip();
-      if (!oldest) {
-        pendingReplaceEntry = entry;
-        showToast('At feed limit — click which YouTube feed to replace');
-        return false;
+    if (!atLimit) {
+      // Under the limit: create via YouTube’s create chip in page world.
+      showToast(`Creating “${entry.name}”…`);
+      const created = await requestBridgeCreate(entry.prompt, entry.name);
+      if (created) {
+        await upsertLibraryEntry(entry.name, entry.prompt);
+        await touchSlotOrder(entry.name);
+        showToast(`Applied “${entry.name}”`);
+        return true;
       }
-      const previousName = chipLabel(oldest);
-      showToast(`Replacing “${previousName}” with “${entry.name}”…`);
-      const ok = await requestBridgeReplace(previousName, entry.prompt);
-      if (!ok) {
-        showToast('Replace failed — try opening that feed once, then retry', true);
-        return false;
-      }
-      await upsertLibraryEntry(entry.name, entry.prompt);
-      await touchSlotOrder(entry.name, previousName);
-      rememberCustomFeedName(previousName);
-      showToast(`Replaced “${previousName}” → “${entry.name}”`);
-      return true;
+      // Create often fails because the account is already at the 3-feed limit.
+      atLimit = true;
     }
 
-    // Under the limit: create via YouTube’s create chip in page world.
-    showToast(`Creating “${entry.name}”…`);
-    const created = await requestBridgeCreate(entry.prompt, entry.name);
-    if (!created) {
-      showToast('Could not create that feed', true);
+    const oldest = await pickOldestSlotChip();
+    if (!oldest) {
+      pendingReplaceEntry = entry;
+      void refreshLibraryChips();
+      showToast('At feed limit — click which YouTube feed to replace');
+      return false;
+    }
+    const previousName = chipLabel(oldest);
+    rememberCustomFeedName(previousName);
+    showToast(`Replacing “${previousName}” with “${entry.name}”…`);
+    const ok = await replaceSlotWithPrompt(previousName, entry.prompt);
+    if (!ok) {
+      showToast('Replace failed — try opening that feed once, then retry', true);
       return false;
     }
     await upsertLibraryEntry(entry.name, entry.prompt);
-    await touchSlotOrder(entry.name);
-    showToast(`Applied “${entry.name}”`);
+    await touchSlotOrder(entry.name, previousName);
+    showToast(`Replaced “${previousName}” → “${entry.name}”`);
     return true;
   } catch (err) {
     console.warn('[QuietTube] applyCustomFeed failed', err);
@@ -968,11 +1006,12 @@ function onDocumentClickCapture(e: MouseEvent): void {
   const target = e.target as HTMLElement | null;
   if (!target) return;
 
-  // QuietTube library chip
+  // QuietTube library chip (capture backup; primary handler is on the button)
   const libChip = target.closest<HTMLElement>(`[${CHIP_ATTR}]`);
   if (libChip) {
     e.preventDefault();
     e.stopPropagation();
+    e.stopImmediatePropagation();
     const id = libChip.getAttribute(CHIP_ATTR);
     if (id) void applyCustomFeedById(id);
     return;
@@ -993,7 +1032,7 @@ function onDocumentClickCapture(e: MouseEvent): void {
         setCustomFeedLibraryApplying(true);
         try {
           showToast(`Replacing “${label}” with “${entry.name}”…`);
-          const ok = await requestBridgeReplace(label, entry.prompt);
+          const ok = await replaceSlotWithPrompt(label, entry.prompt);
           if (!ok) {
             showToast('Replace failed — try opening that feed once, then retry', true);
             return;
@@ -1118,6 +1157,20 @@ html[darker-dark-theme] .quiettube-library-chip button {
   outline: 2px solid var(--yt-spec-brand-button-background, #065fd4);
   outline-offset: 1px;
 }
+#${CHIPS_HOST_ID} {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  vertical-align: middle;
+  pointer-events: auto;
+  z-index: 3;
+}
 #${CHIPS_HOST_ID}.quiettube-library-chips--floating {
   display: flex;
   flex-wrap: wrap;
@@ -1212,6 +1265,15 @@ function clearMountedLibraryChips(): void {
   document.getElementById(CHIPS_HOST_ID)?.remove();
 }
 
+function ensureChipsHost(): HTMLElement {
+  let host = document.getElementById(CHIPS_HOST_ID) as HTMLElement | null;
+  if (!host) {
+    host = document.createElement('div');
+    host.id = CHIPS_HOST_ID;
+  }
+  return host;
+}
+
 function buildLibraryChip(entry: CustomFeedEntry): HTMLElement {
   const wrap = document.createElement('div');
   wrap.className = 'quiettube-library-chip';
@@ -1225,21 +1287,15 @@ function buildLibraryChip(entry: CustomFeedEntry): HTMLElement {
     ? `${entry.name}\n${entry.prompt}\nClick to apply (replaces oldest YouTube slot if full)`
     : `${entry.name}\nClick to apply`;
   btn.setAttribute('aria-label', `Apply saved feed ${entry.name}`);
+  // Direct handler — iron-selector / YouTube capture can eat bubbled document clicks.
+  btn.addEventListener('click', (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    ev.stopImmediatePropagation();
+    void applyCustomFeedById(entry.id);
+  });
   wrap.append(btn);
   return wrap;
-}
-
-/** Insert after the last live custom feed (or Create / All) inside YouTube’s chip row. */
-function libraryInsertAnchor(): { parent: HTMLElement; after: Element | null } | null {
-  const parent = getChipsSelector();
-  if (!parent) return null;
-  const live = liveCustomFeedChips();
-  const after =
-    live[live.length - 1] ??
-    findCreateChip() ??
-    getAllNativeChips().find((c) => chipLabel(c) === 'All') ??
-    null;
-  return { parent, after };
 }
 
 async function refreshLibraryChips(): Promise<void> {
@@ -1258,27 +1314,21 @@ async function refreshLibraryChips(): Promise<void> {
   );
   if (extras.length === 0) return;
 
-  const chips = extras.map((entry) => buildLibraryChip(entry));
-  const anchor = libraryInsertAnchor();
-  if (!anchor) {
-    // Chip bar not ready — temporary floating host until #chips mounts.
-    const host = document.createElement('div');
-    host.id = CHIPS_HOST_ID;
-    host.className = 'quiettube-library-chips--floating';
-    for (const chip of chips) host.append(chip);
+  const host = ensureChipsHost();
+  host.replaceChildren();
+  for (const entry of extras) host.append(buildLibraryChip(entry));
+
+  const chipsEl = getChipsSelector();
+  if (!chipsEl) {
+    host.classList.add('quiettube-library-chips--floating');
     (document.body ?? document.documentElement).appendChild(host);
     return;
   }
 
-  // Same row as YouTube chips: inject directly into #chips after live customs.
-  let after = anchor.after;
-  for (const chip of chips) {
-    if (after?.parentElement === anchor.parent) {
-      after.insertAdjacentElement('afterend', chip);
-    } else {
-      anchor.parent.appendChild(chip);
-    }
-    after = chip;
+  // Same visual row, but OUTSIDE iron-selector so clicks aren’t swallowed.
+  host.classList.remove('quiettube-library-chips--floating');
+  if (host.previousElementSibling !== chipsEl) {
+    chipsEl.insertAdjacentElement('afterend', host);
   }
 }
 
