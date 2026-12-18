@@ -20,6 +20,8 @@ import {
 const CHIPS_HOST_ID = 'quiettube-library-chips';
 const STYLE_ID = 'quiettube-feed-library-style';
 const TOAST_ID = 'quiettube-feed-library-toast';
+const LIMIT_HINT_ID = 'quiettube-feed-limit-hint';
+const REPLACE_BTN_ID = 'quiettube-replace-oldest-btn';
 const MSG_APPLY = 'quiettube.applyCustomFeed';
 const MSG_SAVE_CURRENT = 'quiettube.saveCurrentCustomFeed';
 const CHIP_ATTR = 'data-quiettube-feed-id';
@@ -544,15 +546,71 @@ async function bootstrapLibrary(): Promise<void> {
 
 let limitHintShown = false;
 
-/** Stay on YouTube’s create UI; only hint that submit will replace the oldest slot. */
+function clearLimitAffordances(): void {
+  document.getElementById(LIMIT_HINT_ID)?.remove();
+  document.getElementById(REPLACE_BTN_ID)?.remove();
+  document.documentElement.classList.remove('quiettube-hide-yt-feed-limit');
+}
+
+async function mountLimitAffordances(oldestName: string): Promise<void> {
+  ensureStyle();
+  document.documentElement.classList.add('quiettube-hide-yt-feed-limit');
+  expandCustomFeedEditor();
+
+  const form =
+    getForm() ||
+    getSelectedChipContent()?.querySelector<HTMLElement>(
+      '.ytdFeedCustomizationFormViewModelInputContainer, .ytdFeedCustomizationFormViewModelBodyContainer',
+    );
+  const host = form || getSelectedChipContent();
+  if (!host) return;
+
+  let hint = document.getElementById(LIMIT_HINT_ID);
+  if (!hint) {
+    hint = document.createElement('div');
+    hint.id = LIMIT_HINT_ID;
+    host.insertBefore(hint, host.firstChild);
+  }
+  hint.textContent = oldestName
+    ? `You’ve hit YouTube’s 3-feed cap. Submitting will replace “${oldestName}”.`
+    : 'You’ve hit YouTube’s 3-feed cap. Submitting will replace your oldest custom feed.';
+
+  const submitRow = getSelectedChipContent()?.querySelector<HTMLElement>(
+    '.ytdFeedCustomizationFormViewModelSubmitButtonContainer',
+  );
+  let btn = document.getElementById(REPLACE_BTN_ID) as HTMLButtonElement | null;
+  if (!btn) {
+    btn = document.createElement('button');
+    btn.id = REPLACE_BTN_ID;
+    btn.type = 'button';
+    btn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      void submitDraftByReplacingOldest();
+    });
+    if (submitRow?.parentElement) {
+      submitRow.parentElement.insertBefore(btn, submitRow.nextSibling);
+    } else {
+      host.appendChild(btn);
+    }
+  }
+  btn.textContent = oldestName ? `Replace “${oldestName}”` : 'Replace oldest feed';
+}
+
+/** Stay on YouTube’s create UI; hide YT Premium upsell and offer QuietTube replace. */
 async function maybeHintCreateAtLimit(): Promise<void> {
   if (!active || applying || discovering || autoSwapping) return;
-  if (!isCreateChipSelected()) return;
+  if (!isCreateChipSelected()) {
+    clearLimitAffordances();
+    return;
+  }
   if (!hasFeedLimitBanner()) {
     const ready = await waitFor(() => hasFeedLimitBanner() || !isCreateChipSelected(), 2500);
-    if (!ready || !hasFeedLimitBanner() || !isCreateChipSelected()) return;
+    if (!ready || !hasFeedLimitBanner() || !isCreateChipSelected()) {
+      if (!hasFeedLimitBanner()) clearLimitAffordances();
+      return;
+    }
   }
-  if (limitHintShown) return;
   if (liveCustomFeedChips().length === 0) {
     for (const chip of chipsAfterAll().slice(0, 3)) {
       rememberCustomFeedName(chipLabel(chip));
@@ -560,13 +618,15 @@ async function maybeHintCreateAtLimit(): Promise<void> {
   }
   const oldest = await pickOldestSlotChip();
   const oldestName = oldest ? chipLabel(oldest) : '';
-  limitHintShown = true;
-  showToast(
-    oldestName
-      ? `Feed limit — write a prompt and submit to replace “${oldestName}”`
-      : 'Feed limit — write a prompt and submit to replace your oldest feed',
-  );
-  expandCustomFeedEditor();
+  await mountLimitAffordances(oldestName);
+  if (!limitHintShown) {
+    limitHintShown = true;
+    showToast(
+      oldestName
+        ? `Write a prompt, then replace “${oldestName}”`
+        : 'Write a prompt, then replace your oldest feed',
+    );
+  }
 }
 
 /** If submit is blocked by the limit banner, apply the draft onto the oldest slot. */
@@ -1016,6 +1076,45 @@ html[darker-dark-theme] .quiettube-library-chip button {
 #${TOAST_ID}.quiettube-feed-toast--error {
   background: rgba(176, 0, 32, 0.94);
 }
+
+/* Hide YouTube’s native feed-limit / Premium upsell; QuietTube handles replace. */
+html.quiettube-hide-yt-feed-limit #selected-chip-content .ytdAiResponseBoxViewModelAlertBanner,
+html.quiettube-hide-yt-feed-limit #selected-chip-content yt-alert-banner-view-model,
+html.quiettube-hide-yt-feed-limit #selected-chip-content .ytAlertBannerViewModelHost,
+html.quiettube-hide-yt-feed-limit #selected-chip-content a[aria-label="Get Premium"],
+html.quiettube-hide-yt-feed-limit #selected-chip-content .ytdAiResponseBoxViewModelAiResponseBoxContent {
+  display: none !important;
+}
+
+#${LIMIT_HINT_ID} {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font: 13px/1.4 "YouTube Sans", "Roboto", Arial, sans-serif;
+  color: var(--yt-spec-text-primary, #0f0f0f);
+  background: var(--yt-spec-badge-chip-background, rgba(0, 0, 0, 0.05));
+}
+html[dark] #${LIMIT_HINT_ID},
+html[darker-dark-theme] #${LIMIT_HINT_ID} {
+  color: var(--yt-spec-text-primary, #f1f1f1);
+  background: var(--yt-spec-badge-chip-background, rgba(255, 255, 255, 0.08));
+}
+
+#${REPLACE_BTN_ID} {
+  appearance: none;
+  border: 0;
+  margin: 12px 0 0;
+  padding: 10px 16px;
+  border-radius: 18px;
+  cursor: pointer;
+  font: 14px/1.2 "Roboto", "Arial", sans-serif;
+  font-weight: 500;
+  background: var(--yt-spec-brand-button-background, #065fd4);
+  color: var(--yt-spec-static-brand-white, #fff);
+}
+#${REPLACE_BTN_ID}:hover {
+  filter: brightness(1.05);
+}
 `;
 }
 
@@ -1193,6 +1292,8 @@ export function configureCustomFeedLibrary(config: {
     chrome.runtime.onMessage.removeListener(onMessage);
     stopObserver();
     stopAttachLoop();
+    clearLimitAffordances();
+    limitHintShown = false;
     document.getElementById(CHIPS_HOST_ID)?.remove();
     document.getElementById(STYLE_ID)?.remove();
     document.getElementById(TOAST_ID)?.remove();
