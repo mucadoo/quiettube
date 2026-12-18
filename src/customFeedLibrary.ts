@@ -5,9 +5,11 @@
  */
 
 import {
+  loadCustomFeedDiscovered,
   loadCustomFeedLibrary,
   loadCustomFeedSlotOrder,
   newCustomFeedId,
+  saveCustomFeedDiscovered,
   saveCustomFeedLibrary,
   saveCustomFeedSlotOrder,
   type CustomFeedEntry,
@@ -354,9 +356,60 @@ function observeSelectedCustomFeed(): void {
   })();
 }
 
+/** Load library/slot order from storage and mark matching on-page chips — no clicking. */
+async function hydrateLibraryState(): Promise<void> {
+  cachedEntries = await loadCustomFeedLibrary();
+  const order = await loadCustomFeedSlotOrder();
+  for (const name of order) rememberCustomFeedName(name);
+  for (const e of cachedEntries) rememberCustomFeedName(e.name);
+  didDiscover = await loadCustomFeedDiscovered();
+
+  // Soft-match: chips already in the library are custom feeds (no UI probing).
+  for (const chip of chipsAfterAll()) {
+    const label = chipLabel(chip);
+    if (
+      cachedEntries.some((e) => e.name.trim().toLowerCase() === label.toLowerCase()) ||
+      order.includes(label)
+    ) {
+      rememberCustomFeedName(label);
+    }
+  }
+}
+
+/**
+ * Prefer silent hydrate. Only click through chips once (persisted) when we have
+ * nothing saved yet — YouTube only exposes prompts after selecting a feed.
+ */
+async function maybeDiscoverOnce(): Promise<void> {
+  if (!active) return;
+  await hydrateLibraryState();
+  scheduleMount();
+
+  if (didDiscover) return;
+
+  // Already have saved prompts from a prior session — never click again.
+  if (cachedEntries.some((e) => e.prompt.trim().length > 0) || cachedEntries.length > 0) {
+    didDiscover = true;
+    await saveCustomFeedDiscovered(true);
+    if ((await loadCustomFeedSlotOrder()).length === 0) {
+      const liveKnown = chipsAfterAll()
+        .map((c) => chipLabel(c))
+        .filter((label) =>
+          cachedEntries.some((e) => e.name.trim().toLowerCase() === label.toLowerCase()),
+        );
+      if (liveKnown.length) await saveCustomFeedSlotOrder(liveKnown);
+    }
+    return;
+  }
+
+  // First run with an empty library — one-time UI probe.
+  await discoverAndImportLiveCustomFeeds(true);
+}
+
 /**
  * Walk chips after All: custom feeds open the prompt form; topic chips do not.
  * Import each live custom feed into the local library (name + prompt).
+ * Disruptive — only used for the one-time first sync.
  */
 async function discoverAndImportLiveCustomFeeds(force = false): Promise<void> {
   if (!active || discovering || applying || autoSwapping) return;
@@ -441,11 +494,13 @@ async function discoverAndImportLiveCustomFeeds(force = false): Promise<void> {
           : `Saved ${imported.length} custom feeds from YouTube`,
       );
       didDiscover = true;
+      await saveCustomFeedDiscovered(true);
     } else if (hitTopicChip) {
       // No custom feeds on this account.
       didDiscover = true;
+      await saveCustomFeedDiscovered(true);
     } else {
-      // Timed out before confirming — retry later.
+      // Timed out before confirming — retry later (still no persisted flag).
       discoverQueued = true;
       didDiscover = false;
     }
@@ -1031,8 +1086,10 @@ function ensureAttachLoop(): void {
     if (hasFeedLimitBanner() && isCreateChipSelected()) {
       void autoSwapCreateAtLimit();
     }
-    if (!didDiscover || discoverQueued) {
-      void discoverAndImportLiveCustomFeeds();
+    // One-time discover only — never re-click feeds every interval/page tick.
+    if (discoverQueued && !didDiscover && !discovering) {
+      discoverQueued = false;
+      void maybeDiscoverOnce();
     }
   }, 1500);
 }
@@ -1094,27 +1151,19 @@ export function configureCustomFeedLibrary(config: {
   if (config.enabled) {
     if (!active) {
       active = true;
-      didDiscover = false;
-      discoverQueued = true;
+      discoverQueued = false;
       document.addEventListener('click', onDocumentClickCapture, true);
       chrome.runtime.onMessage.addListener(onMessage);
-      void (async () => {
-        cachedEntries = await loadCustomFeedLibrary();
-        for (const name of await loadCustomFeedSlotOrder()) rememberCustomFeedName(name);
-        for (const e of cachedEntries) rememberCustomFeedName(e.name);
-        scheduleMount();
-        await discoverAndImportLiveCustomFeeds();
-      })();
+      void maybeDiscoverOnce();
       ensureObserver();
       ensureAttachLoop();
     } else {
       scheduleMount();
-      if (!didDiscover) void discoverAndImportLiveCustomFeeds();
+      void hydrateLibraryState().then(() => scheduleMount());
     }
   } else if (active) {
     active = false;
     pendingReplaceEntry = null;
-    didDiscover = false;
     discoverQueued = false;
     document.removeEventListener('click', onDocumentClickCapture, true);
     chrome.runtime.onMessage.removeListener(onMessage);
