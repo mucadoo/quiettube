@@ -1157,20 +1157,6 @@ html[darker-dark-theme] .quiettube-library-chip button {
   outline: 2px solid var(--yt-spec-brand-button-background, #065fd4);
   outline-offset: 1px;
 }
-#${CHIPS_HOST_ID} {
-  display: inline-flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  flex-shrink: 0;
-  gap: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  vertical-align: middle;
-  pointer-events: auto;
-  z-index: 3;
-}
 #${CHIPS_HOST_ID}.quiettube-library-chips--floating {
   display: flex;
   flex-wrap: wrap;
@@ -1188,6 +1174,16 @@ html[darker-dark-theme] .quiettube-library-chip button {
 }
 #${CHIPS_HOST_ID}.quiettube-library-chips--floating .quiettube-library-chip {
   margin: 0;
+}
+/* Keep library chips aligned with YouTube’s chip row inside #chips / scroll-container. */
+ytd-feed-filter-chip-bar-renderer #scroll-container > #${CHIPS_HOST_ID},
+ytd-feed-filter-chip-bar-renderer #chips-content > #${CHIPS_HOST_ID} {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  flex-shrink: 0;
+  vertical-align: middle;
+  pointer-events: auto;
 }
 #${TOAST_ID} {
   position: fixed;
@@ -1274,6 +1270,15 @@ function ensureChipsHost(): HTMLElement {
   return host;
 }
 
+function onLibraryChipActivate(ev: Event, entryId: string): void {
+  ev.preventDefault();
+  ev.stopPropagation();
+  if (typeof (ev as MouseEvent).stopImmediatePropagation === 'function') {
+    (ev as MouseEvent).stopImmediatePropagation();
+  }
+  void applyCustomFeedById(entryId);
+}
+
 function buildLibraryChip(entry: CustomFeedEntry): HTMLElement {
   const wrap = document.createElement('div');
   wrap.className = 'quiettube-library-chip';
@@ -1287,15 +1292,33 @@ function buildLibraryChip(entry: CustomFeedEntry): HTMLElement {
     ? `${entry.name}\n${entry.prompt}\nClick to apply (replaces oldest YouTube slot if full)`
     : `${entry.name}\nClick to apply`;
   btn.setAttribute('aria-label', `Apply saved feed ${entry.name}`);
-  // Direct handler — iron-selector / YouTube capture can eat bubbled document clicks.
-  btn.addEventListener('click', (ev) => {
-    ev.preventDefault();
+  // Direct handlers — YouTube’s iron-selector can eat bubbled document clicks.
+  btn.addEventListener('click', (ev) => onLibraryChipActivate(ev, entry.id));
+  btn.addEventListener('mousedown', (ev) => {
     ev.stopPropagation();
-    ev.stopImmediatePropagation();
-    void applyCustomFeedById(entry.id);
+    if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
   });
   wrap.append(btn);
   return wrap;
+}
+
+/** Native chip labels currently on the bar (for de-duplication). */
+function nativeChipLabels(): Set<string> {
+  return new Set(
+    getAllNativeChips()
+      .map((c) => chipLabel(c).trim().toLowerCase())
+      .filter(Boolean),
+  );
+}
+
+function libraryInsertAfter(): Element | null {
+  const live = liveCustomFeedChips();
+  return (
+    live[live.length - 1] ??
+    findCreateChip() ??
+    getAllNativeChips().find((c) => chipLabel(c) === 'All') ??
+    null
+  );
 }
 
 async function refreshLibraryChips(): Promise<void> {
@@ -1305,30 +1328,47 @@ async function refreshLibraryChips(): Promise<void> {
   for (const name of order) rememberCustomFeedName(name);
 
   ensureStyle();
-  clearMountedLibraryChips();
 
-  const liveNames = new Set(liveCustomFeedChips().map((c) => chipLabel(c).toLowerCase()));
-  // Skip feeds already on YouTube’s chip bar — no duplicates.
+  const nativeLabels = nativeChipLabels();
+  // Skip anything already shown as a YouTube chip — no duplicates.
   const extras = cachedEntries.filter(
-    (entry) => !liveNames.has(entry.name.trim().toLowerCase()),
+    (entry) => !nativeLabels.has(entry.name.trim().toLowerCase()),
   );
+
+  // Avoid remount flicker when nothing changed and chips are still in the bar.
+  const mounted = [
+    ...document.querySelectorAll<HTMLElement>(`#chips [${CHIP_ATTR}], #${CHIPS_HOST_ID} [${CHIP_ATTR}]`),
+  ];
+  const mountedIds = mounted.map((el) => el.getAttribute(CHIP_ATTR)).filter(Boolean) as string[];
+  const nextIds = extras.map((e) => e.id);
+  const same =
+    mountedIds.length === nextIds.length && nextIds.every((id, i) => mountedIds[i] === id);
+  if (same && extras.length > 0 && mounted.every((el) => el.isConnected)) {
+    return;
+  }
+
+  clearMountedLibraryChips();
   if (extras.length === 0) return;
 
-  const host = ensureChipsHost();
-  host.replaceChildren();
-  for (const entry of extras) host.append(buildLibraryChip(entry));
-
+  const chips = extras.map((entry) => buildLibraryChip(entry));
   const chipsEl = getChipsSelector();
   if (!chipsEl) {
+    const host = ensureChipsHost();
     host.classList.add('quiettube-library-chips--floating');
+    for (const chip of chips) host.append(chip);
     (document.body ?? document.documentElement).appendChild(host);
     return;
   }
 
-  // Same visual row, but OUTSIDE iron-selector so clicks aren’t swallowed.
-  host.classList.remove('quiettube-library-chips--floating');
-  if (host.previousElementSibling !== chipsEl) {
-    chipsEl.insertAdjacentElement('afterend', host);
+  // Inject into the visible chip row (#chips). Direct button handlers keep clicks working.
+  let after = libraryInsertAfter();
+  for (const chip of chips) {
+    if (after && after.parentElement === chipsEl) {
+      after.insertAdjacentElement('afterend', chip);
+    } else {
+      chipsEl.appendChild(chip);
+    }
+    after = chip;
   }
 }
 
