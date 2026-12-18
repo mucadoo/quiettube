@@ -152,6 +152,78 @@ async function waitFor(predicate: () => boolean, timeoutMs = 4000): Promise<bool
   return false;
 }
 
+function getSelectedNativeChip(): HTMLElement | null {
+  return (
+    getAllNativeChips().find(
+      (c) => c.hasAttribute('selected') || c.classList.contains('iron-selected'),
+    ) ?? null
+  );
+}
+
+/** Wait through YouTube’s “This might take a few seconds” loader for the prompt field. */
+async function waitForCustomFeedEditor(
+  timeoutMs = 8000,
+): Promise<'form' | 'limit' | 'none'> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    if (hasFeedLimitBanner()) return 'limit';
+    if (getPromptTextarea()) return 'form';
+    await sleep(100);
+  }
+  if (hasFeedLimitBanner()) return 'limit';
+  if (getPromptTextarea()) return 'form';
+  return 'none';
+}
+
+/**
+ * Wait for a prompt editor that belongs to this chip.
+ * Topic chips must not inherit the previous custom-feed textarea.
+ */
+async function waitForEditorForChip(
+  chip: HTMLElement,
+  timeoutMs = 10000,
+): Promise<'form' | 'limit' | 'none'> {
+  const label = chipLabel(chip);
+  const start = Date.now();
+  let sawSelected = false;
+  while (Date.now() - start < timeoutMs) {
+    if (hasFeedLimitBanner() && isCreateChipSelected()) return 'limit';
+    const selected = getSelectedNativeChip();
+    const selectedLabel = selected ? chipLabel(selected) : '';
+    if (selectedLabel === label) {
+      sawSelected = true;
+      if (
+        getPromptTextarea() &&
+        getChipBar()?.hasAttribute('has-selected-chip-content')
+      ) {
+        return 'form';
+      }
+      // Settled on this chip with no prompt field → topic filter.
+      if (Date.now() - start > 3000 && !getForm() && !getPromptTextarea()) return 'none';
+      if (
+        Date.now() - start > 4500 &&
+        !getPromptTextarea() &&
+        !/might take a few seconds/i.test(getSelectedChipContent()?.innerText || '')
+      ) {
+        return 'none';
+      }
+    } else if (sawSelected && selectedLabel && selectedLabel !== label) {
+      return 'none';
+    }
+    await sleep(100);
+  }
+  const selected = getSelectedNativeChip();
+  if (
+    selected &&
+    chipLabel(selected) === label &&
+    getPromptTextarea() &&
+    getChipBar()?.hasAttribute('has-selected-chip-content')
+  ) {
+    return 'form';
+  }
+  return 'none';
+}
+
 function showToast(message: string, isError = false): void {
   let toast = document.getElementById(TOAST_ID) as HTMLElement | null;
   if (!toast) {
@@ -253,13 +325,14 @@ function isCreateChipSelected(): boolean {
 }
 
 function observeSelectedCustomFeed(): void {
-  const selected = getAllNativeChips().find(
-    (c) => c.hasAttribute('selected') || c.classList.contains('iron-selected'),
-  );
+  // Don't race with discovery / apply automation — it mis-attributes prompts.
+  if (discovering || applying || autoSwapping) return;
+  const selected = getSelectedNativeChip();
   if (!selected || isCreateCustomFeedChip(selected)) return;
   const label = chipLabel(selected);
   if (isReservedChipLabel(label)) return;
-  if (!getPromptTextarea() && !getForm()) return;
+  if (!getChipBar()?.hasAttribute('has-selected-chip-content')) return;
+  if (!getPromptTextarea()) return;
   if (hasFeedLimitBanner()) return;
   // Form open on a named chip ⇒ this is a YouTube custom feed (not a topic chip).
   rememberCustomFeedName(label);
@@ -297,26 +370,56 @@ async function discoverAndImportLiveCustomFeeds(force = false): Promise<void> {
   discoverQueued = false;
   setCustomFeedLibraryApplying(true);
   const imported: string[] = [];
+  let hitTopicChip = false;
   try {
-    const candidates = chipsAfterAll().slice(0, 8);
-    for (const chip of candidates) {
+    // Let the chip bar finish hydrating before probing.
+    await sleep(2000);
+    if (!getChipBar() || chipsAfterAll().length === 0) {
+      discoverQueued = true;
+      didDiscover = false;
+      return;
+    }
+
+    // Snapshot labels only — chip nodes go stale after each selection.
+    const candidateLabels = chipsAfterAll()
+      .map((c) => chipLabel(c))
+      .filter(Boolean)
+      .slice(0, 8);
+
+    for (const label of candidateLabels) {
       if (!active) break;
-      const label = chipLabel(chip);
+      clickAllChip();
+      await sleep(350);
+
+      const chip = findNativeChipByName(label);
+      if (!chip) continue;
       clickChip(chip);
       expandCustomFeedEditor();
-      const opened = await waitFor(
-        () => Boolean(getPromptTextarea()) || hasFeedLimitBanner() || Boolean(getForm()),
-        1800,
-      );
-      // Topic filter: no customization form → stop (custom feeds are contiguous after All).
-      if (!opened || hasFeedLimitBanner() || !getPromptTextarea()) {
+      const state = await waitForEditorForChip(chip, 12000);
+      // Topic filter: no customization form for this chip → stop.
+      if (state === 'none') {
+        hitTopicChip = true;
+        break;
+      }
+      if (state === 'limit') break;
+
+      const selected = getSelectedNativeChip();
+      const bar = getChipBar();
+      const hasSelectedContent = bar?.hasAttribute('has-selected-chip-content');
+      if (
+        !selected ||
+        chipLabel(selected) !== label ||
+        !getPromptTextarea() ||
+        !hasSelectedContent
+      ) {
+        hitTopicChip = true;
         break;
       }
       rememberCustomFeedName(label);
       const prompt = getPromptTextarea()?.value?.trim() ?? '';
       await upsertLibraryEntry(label, prompt);
       imported.push(label);
-      await sleep(120);
+      await sleep(250);
     }
 
     if (imported.length > 0) {
@@ -337,13 +440,22 @@ async function discoverAndImportLiveCustomFeeds(force = false): Promise<void> {
           ? `Saved “${imported[0]}” from YouTube`
           : `Saved ${imported.length} custom feeds from YouTube`,
       );
+      didDiscover = true;
+    } else if (hitTopicChip) {
+      // No custom feeds on this account.
+      didDiscover = true;
+    } else {
+      // Timed out before confirming — retry later.
+      discoverQueued = true;
+      didDiscover = false;
     }
 
-    didDiscover = true;
     clickAllChip();
     void refreshLibraryChips();
   } catch (err) {
     console.warn('[QuietTube] discover custom feeds failed', err);
+    discoverQueued = true;
+    didDiscover = false;
   } finally {
     discovering = false;
     setCustomFeedLibraryApplying(false);
@@ -356,7 +468,12 @@ async function discoverAndImportLiveCustomFeeds(force = false): Promise<void> {
  */
 async function autoSwapCreateAtLimit(): Promise<void> {
   if (!active || applying || discovering || autoSwapping) return;
-  if (!hasFeedLimitBanner() || !isCreateChipSelected()) return;
+  // Create chip just clicked — wait briefly for YouTube’s limit banner.
+  if (!isCreateChipSelected() && !hasFeedLimitBanner()) return;
+  if (!hasFeedLimitBanner()) {
+    const ready = await waitFor(() => hasFeedLimitBanner() || !isCreateChipSelected(), 2500);
+    if (!ready || !hasFeedLimitBanner() || !isCreateChipSelected()) return;
+  }
 
   autoSwapping = true;
   setCustomFeedLibraryApplying(true);
@@ -430,12 +547,10 @@ async function submitDraftByReplacingOldest(): Promise<boolean> {
 }
 
 async function fillPromptAndSubmit(prompt: string): Promise<boolean> {
-  const ready = await waitFor(() => Boolean(getPromptTextarea()));
-  if (!ready) {
+  const state = await waitForCustomFeedEditor(8000);
+  if (state === 'limit') return false;
+  if (state !== 'form') {
     showToast('Could not open YouTube’s custom feed form', true);
-    return false;
-  }
-  if (hasFeedLimitBanner()) {
     return false;
   }
   const textarea = getPromptTextarea();
@@ -465,22 +580,25 @@ async function openCreateForm(): Promise<'ok' | 'limit' | 'fail'> {
   if (!create) return 'fail';
   clickChip(create);
   expandCustomFeedEditor();
-  const opened = await waitFor(() => Boolean(getForm() || getPromptTextarea() || hasFeedLimitBanner()));
-  if (!opened) return 'fail';
+  const state = await waitForCustomFeedEditor(8000);
+  if (state === 'limit') return 'limit';
+  if (state === 'form') return 'ok';
+  // Limit banner can appear without a usable textarea.
   if (hasFeedLimitBanner()) return 'limit';
-  return 'ok';
+  return 'fail';
 }
 
 async function openEditForm(chip: HTMLElement): Promise<boolean> {
   clickChip(chip);
   expandCustomFeedEditor();
   await sleep(200);
-  // Second click / expand if YouTube kept the panel collapsed.
-  if (!getPromptTextarea()) {
-    clickChip(chip);
-    expandCustomFeedEditor();
-  }
-  return waitFor(() => Boolean(getPromptTextarea()) && !hasFeedLimitBanner());
+  let state = await waitForCustomFeedEditor(8000);
+  if (state === 'form') return true;
+  // Second click / expand if YouTube kept the panel collapsed or still loading.
+  clickChip(chip);
+  expandCustomFeedEditor();
+  state = await waitForCustomFeedEditor(8000);
+  return state === 'form';
 }
 
 export async function applyCustomFeed(entry: CustomFeedEntry): Promise<boolean> {
@@ -676,9 +794,10 @@ function onDocumentClickCapture(e: MouseEvent): void {
   }
 
   if (nativeChip && isCreateCustomFeedChip(nativeChip)) {
+    if (discovering || applying || autoSwapping) return;
     window.setTimeout(() => {
       void autoSwapCreateAtLimit();
-    }, 350);
+    }, 400);
     return;
   }
 
