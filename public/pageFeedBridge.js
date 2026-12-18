@@ -599,6 +599,117 @@
     }
   }
 
+  function findCreateChipEl() {
+    var chips = document.querySelectorAll(
+      'ytd-feed-filter-chip-bar-renderer #chips > yt-chip-cloud-chip-renderer',
+    );
+    for (var i = 0; i < chips.length; i++) {
+      var label = chipLabelEl(chips[i]);
+      if (label === 'Custom feed' || label === 'Create custom feed') return chips[i];
+      var aria = (chips[i].getAttribute('aria-label') || '').toLowerCase();
+      if (aria.indexOf('custom feed') !== -1 && aria.indexOf('create') !== -1) return chips[i];
+    }
+    return null;
+  }
+
+  async function waitForCreateForm(timeoutMs) {
+    var start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      var ta = getPromptTextarea();
+      var panel = document.querySelector('#selected-chip-content');
+      var text = (panel && panel.innerText) || '';
+      var limited = /reached your feed limit/i.test(text);
+      if (ta && !limited) return true;
+      if (limited) return false;
+      await sleep(120);
+    }
+    return false;
+  }
+
+  /**
+   * Create a new custom feed under the YouTube slot limit (Polymer-safe).
+   * At the limit, callers should use replaceOldestFeed instead.
+   */
+  async function createFeed(prompt, preferredName) {
+    var draft = String(prompt || '').trim();
+    if (!draft) {
+      post({ type: 'create-result', ok: false, error: 'missing-prompt' });
+      return;
+    }
+    if (replacing) {
+      post({ type: 'create-result', ok: false, error: 'busy' });
+      return;
+    }
+    replacing = true;
+    post({ type: 'create-status', status: 'start' });
+    try {
+      var createChip = findCreateChipEl();
+      if (!createChip) {
+        post({ type: 'create-result', ok: false, error: 'create-chip-missing' });
+        return;
+      }
+      clickChipEl(createChip);
+      await sleep(250);
+      var opened = await waitForCreateForm(12000);
+      if (!opened) {
+        var panel = document.querySelector('#selected-chip-content');
+        var text = (panel && panel.innerText) || '';
+        if (/reached your feed limit/i.test(text)) {
+          post({ type: 'create-result', ok: false, error: 'at-limit' });
+          return;
+        }
+        clickChipEl(createChip);
+        opened = await waitForCreateForm(8000);
+      }
+      if (!opened) {
+        post({ type: 'create-result', ok: false, error: 'editor-timeout' });
+        return;
+      }
+
+      var ta = getPromptTextarea();
+      if (!ta) {
+        post({ type: 'create-result', ok: false, error: 'no-textarea' });
+        return;
+      }
+
+      ta.focus();
+      setTextareaValue(ta, '');
+      await sleep(80);
+      setTextareaValue(ta, draft);
+      await sleep(120);
+      if ((ta.value || '').trim() !== draft) {
+        setTextareaValue(ta, draft);
+        await sleep(120);
+      }
+
+      var enabled = false;
+      var start = Date.now();
+      while (Date.now() - start < 4000) {
+        var btn = getUpdateButton();
+        if (btn && !btn.disabled && btn.getAttribute('aria-disabled') !== 'true') {
+          enabled = true;
+          break;
+        }
+        setTextareaValue(ta, draft);
+        await sleep(150);
+      }
+
+      var createBtn = getUpdateButton();
+      if (!enabled || !createBtn) {
+        post({ type: 'create-result', ok: false, error: 'create-disabled' });
+        return;
+      }
+
+      createBtn.click();
+      await sleep(1200);
+      var name = String(preferredName || '').trim() || draft.slice(0, 40);
+      post({ type: 'create-result', ok: true, name: name, prompt: draft });
+      post({ type: 'feed', name: name, prompt: draft, via: 'create' });
+    } finally {
+      replacing = false;
+    }
+  }
+
   window.addEventListener('message', function (event) {
     if (event.source !== window) return;
     var data = event.data;
@@ -606,6 +717,9 @@
     if (data.type === 'sync') syncCustomFeeds();
     if (data.type === 'replace-oldest') {
       replaceOldestFeed(data.oldestName, data.prompt);
+    }
+    if (data.type === 'create-feed') {
+      createFeed(data.prompt, data.name);
     }
   });
 
