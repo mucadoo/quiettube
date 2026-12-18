@@ -542,49 +542,31 @@ async function bootstrapLibrary(): Promise<void> {
   requestFeedBridgeSync();
 }
 
-async function autoSwapCreateAtLimit(): Promise<void> {
+let limitHintShown = false;
+
+/** Stay on YouTube’s create UI; only hint that submit will replace the oldest slot. */
+async function maybeHintCreateAtLimit(): Promise<void> {
   if (!active || applying || discovering || autoSwapping) return;
-  // Create chip just clicked — wait briefly for YouTube’s limit banner.
-  if (!isCreateChipSelected() && !hasFeedLimitBanner()) return;
+  if (!isCreateChipSelected()) return;
   if (!hasFeedLimitBanner()) {
     const ready = await waitFor(() => hasFeedLimitBanner() || !isCreateChipSelected(), 2500);
     if (!ready || !hasFeedLimitBanner() || !isCreateChipSelected()) return;
   }
-
-  autoSwapping = true;
-  setCustomFeedLibraryApplying(true);
-  try {
-    const draft = getPromptTextarea()?.value?.trim() ?? '';
-    // Prefer known slots; if discovery never ran, treat chips after All as candidates.
-    if (liveCustomFeedChips().length === 0) {
-      for (const chip of chipsAfterAll().slice(0, 3)) {
-        rememberCustomFeedName(chipLabel(chip));
-      }
+  if (limitHintShown) return;
+  if (liveCustomFeedChips().length === 0) {
+    for (const chip of chipsAfterAll().slice(0, 3)) {
+      rememberCustomFeedName(chipLabel(chip));
     }
-    const oldest = await pickOldestSlotChip();
-    if (!oldest) {
-      showToast('At feed limit — could not find a feed to replace', true);
-      return;
-    }
-    const previousName = chipLabel(oldest);
-    rememberCustomFeedName(previousName);
-    const opened = await openEditForm(oldest);
-    if (!opened) {
-      showToast('At feed limit — could not open the oldest feed', true);
-      return;
-    }
-    if (draft) {
-      const textarea = getPromptTextarea();
-      if (textarea) setNativeValue(textarea, draft);
-    }
-    showToast(`Feed limit — replacing “${previousName}”`);
-    void refreshLibraryChips();
-  } catch (err) {
-    console.warn('[QuietTube] auto-swap at limit failed', err);
-  } finally {
-    autoSwapping = false;
-    setCustomFeedLibraryApplying(false);
   }
+  const oldest = await pickOldestSlotChip();
+  const oldestName = oldest ? chipLabel(oldest) : '';
+  limitHintShown = true;
+  showToast(
+    oldestName
+      ? `Feed limit — write a prompt and submit to replace “${oldestName}”`
+      : 'Feed limit — write a prompt and submit to replace your oldest feed',
+  );
+  expandCustomFeedEditor();
 }
 
 /** If submit is blocked by the limit banner, apply the draft onto the oldest slot. */
@@ -821,6 +803,18 @@ export async function saveCurrentCustomFeed(): Promise<CustomFeedEntry | null> {
   }
 }
 
+function onCreateLimitKeyDown(e: KeyboardEvent): void {
+  if (!active || applying || autoSwapping) return;
+  if (e.key !== 'Enter' || e.shiftKey) return;
+  if (!hasFeedLimitBanner() && !isCreateChipSelected()) return;
+  const textarea = getPromptTextarea();
+  if (!textarea || e.target !== textarea) return;
+  if (!textarea.value.trim()) return;
+  e.preventDefault();
+  e.stopPropagation();
+  void submitDraftByReplacingOldest();
+}
+
 function onDocumentClickCapture(e: MouseEvent): void {
   if (!active) return;
   const target = e.target as HTMLElement | null;
@@ -871,8 +865,10 @@ function onDocumentClickCapture(e: MouseEvent): void {
 
   if (nativeChip && isCreateCustomFeedChip(nativeChip)) {
     if (discovering || applying || autoSwapping) return;
+    limitHintShown = false;
+    expandCustomFeedEditor();
     window.setTimeout(() => {
-      void autoSwapCreateAtLimit();
+      void maybeHintCreateAtLimit();
     }, 400);
     return;
   }
@@ -881,21 +877,32 @@ function onDocumentClickCapture(e: MouseEvent): void {
     window.setTimeout(observeSelectedCustomFeed, 250);
   }
 
+  // At feed limit the Create/Update control stays disabled — intercept the container click.
+  const submitZone = target.closest(
+    '.ytdFeedCustomizationFormViewModelSubmitButtonContainer, button[aria-label="Update feed"], button[aria-label="Create feed"]',
+  );
+  if (submitZone && !applying && (hasFeedLimitBanner() || isCreateChipSelected())) {
+    const submitBtn =
+      submitZone instanceof HTMLButtonElement
+        ? submitZone
+        : submitZone.querySelector<HTMLButtonElement>('button');
+    const blocked =
+      !submitBtn ||
+      submitBtn.disabled ||
+      submitBtn.getAttribute('aria-disabled') === 'true' ||
+      hasFeedLimitBanner();
+    if (blocked && getPromptTextarea()?.value?.trim()) {
+      e.preventDefault();
+      e.stopPropagation();
+      void submitDraftByReplacingOldest();
+      return;
+    }
+  }
+
   const submit = target.closest(
     '.ytdFeedCustomizationFormViewModelSubmitButtonContainer button, button[aria-label="Update feed"], button[aria-label="Create feed"]',
   );
   if (!submit || applying) return;
-
-  const submitBtn = submit as HTMLButtonElement;
-  if (
-    hasFeedLimitBanner() &&
-    (submitBtn.disabled || submitBtn.getAttribute('aria-disabled') === 'true')
-  ) {
-    e.preventDefault();
-    e.stopPropagation();
-    void submitDraftByReplacingOldest();
-    return;
-  }
 
   const prompt = getPromptTextarea()?.value?.trim() ?? '';
   if (!prompt) return;
@@ -1105,7 +1112,7 @@ function ensureAttachLoop(): void {
     scheduleMount();
     observeSelectedCustomFeed();
     if (hasFeedLimitBanner() && isCreateChipSelected()) {
-      void autoSwapCreateAtLimit();
+      void maybeHintCreateAtLimit();
     }
   }, 1500);
 }
@@ -1123,7 +1130,7 @@ function ensureObserver(): void {
     if (!active) return;
     scheduleMount();
     if (hasFeedLimitBanner() && isCreateChipSelected()) {
-      void autoSwapCreateAtLimit();
+      void maybeHintCreateAtLimit();
     }
   });
   const bar = getChipBar();
@@ -1168,6 +1175,7 @@ export function configureCustomFeedLibrary(config: {
     if (!active) {
       active = true;
       document.addEventListener('click', onDocumentClickCapture, true);
+      document.addEventListener('keydown', onCreateLimitKeyDown, true);
       chrome.runtime.onMessage.addListener(onMessage);
       void bootstrapLibrary();
       ensureObserver();
@@ -1181,6 +1189,7 @@ export function configureCustomFeedLibrary(config: {
     pendingReplaceEntry = null;
     bridgeSyncRequested = false;
     document.removeEventListener('click', onDocumentClickCapture, true);
+    document.removeEventListener('keydown', onCreateLimitKeyDown, true);
     chrome.runtime.onMessage.removeListener(onMessage);
     stopObserver();
     stopAttachLoop();

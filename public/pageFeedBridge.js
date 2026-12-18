@@ -287,9 +287,34 @@
     return null;
   }
 
+  function isCreateUiOpen() {
+    try {
+      var selected = document.querySelector(
+        'ytd-feed-filter-chip-bar-renderer yt-chip-cloud-chip-renderer[selected], ytd-feed-filter-chip-bar-renderer yt-chip-cloud-chip-renderer.iron-selected',
+      );
+      var label =
+        (selected &&
+          selected.querySelector('.ytChipShapeText') &&
+          selected.querySelector('.ytChipShapeText').textContent.trim()) ||
+        '';
+      if (/^custom\s*feed$/i.test(label)) return true;
+      var panel = document.querySelector('#selected-chip-content');
+      var text = (panel && panel.innerText) || '';
+      if (/reached your feed limit/i.test(text) || /delete a feed to make room/i.test(text)) {
+        return true;
+      }
+      if (/add a custom feed/i.test(text)) return true;
+    } catch (_) {}
+    return false;
+  }
+
   async function syncCustomFeeds() {
     if (syncing) {
       post({ type: 'sync-status', status: 'busy' });
+      return;
+    }
+    if (isCreateUiOpen()) {
+      post({ type: 'sync-status', status: 'skipped-create-ui' });
       return;
     }
     syncing = true;
@@ -318,6 +343,10 @@
 
         // Prefer renderers that look custom; still try others that return a form.
         var forceTry = looksLikeCustomFeedRenderer(renderer);
+        if (isCreateUiOpen()) {
+          post({ type: 'sync-status', status: 'aborted-create-ui' });
+          break;
+        }
         var payload = null;
         try {
           payload = await browseContinuation(token);
