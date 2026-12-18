@@ -23,7 +23,7 @@ export const FEATURES = {
   },
   shorts: {
     label: 'Hide Shorts',
-    description: 'Remove Shorts shelves and sidebar navigation links',
+    description: 'Remove Shorts shelves, search results, and sidebar links',
     category: 'feed',
   },
   chips: {

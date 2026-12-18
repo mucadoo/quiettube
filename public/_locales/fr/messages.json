@@ -84,7 +84,7 @@
     "message": "Masquer les Shorts"
   },
   "feature_shorts_description": {
-    "message": "Retire les rayons Shorts et les liens de la barre latérale"
+    "message": "Retire les rayons Shorts, les résultats de recherche et les liens de la barre latérale"
   },
   "feature_chips_label": {
     "message": "Masquer les puces de catégorie"

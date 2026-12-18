@@ -7,11 +7,40 @@ import type { Feature } from './shared';
 export const HIDE_SELECTORS: Partial<Record<Feature, string[]>> = {
   home: ['ytd-browse[page-subtype="home"] ytd-rich-grid-renderer'],
   shorts: [
+    // Home / subscriptions Shorts shelves
     'ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts])',
+    'ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[shelf-style="shorts"])',
     'ytd-rich-shelf-renderer[is-shorts]',
+    'ytd-rich-shelf-renderer[shelf-style="shorts"]',
     'ytd-reel-shelf-renderer',
+    // Newer view-model Shorts shelves (home + search)
+    'grid-shelf-view-model:has(a[href^="/shorts/"])',
+    'ytd-rich-section-renderer:has(grid-shelf-view-model a[href^="/shorts/"])',
+    'ytd-item-section-renderer:has(ytd-reel-shelf-renderer)',
+    'ytd-item-section-renderer:has(grid-shelf-view-model a[href^="/shorts/"])',
+    // Individual Shorts cards (search, related, shelves)
+    'ytd-reel-item-renderer',
+    'shorts-lockup-view-model',
+    'ytm-shorts-lockup-view-model-v2',
+    'ytd-video-renderer:has(a[href^="/shorts/"])',
+    'ytd-video-renderer:has(a[href*="/shorts/"])',
+    'ytd-rich-item-renderer:has(a[href^="/shorts/"])',
+    'ytd-rich-item-renderer:has(a[href*="/shorts/"])',
+    'ytd-compact-video-renderer:has(a[href*="/shorts/"])',
+    'ytd-grid-video-renderer:has(a[href*="/shorts/"])',
+    'yt-lockup-view-model:has(a[href*="/shorts/"])',
+    'ytd-thumbnail[overlay-style="SHORTS"]',
+    'ytd-video-renderer:has(ytd-thumbnail[overlay-style="SHORTS"])',
+    // Search “Shorts” type chip
+    'yt-chip-cloud-chip-renderer:has(yt-formatted-string[title="Shorts"])',
+    // Sidebar / mini-guide Shorts entries
     'ytd-guide-entry-renderer:has(a[href="/shorts"])',
+    'ytd-guide-entry-renderer:has(a[href^="/shorts"])',
     'ytd-mini-guide-entry-renderer[aria-label="Shorts"]',
+    'ytd-mini-guide-entry-renderer:has(a[href^="/shorts"])',
+    'a[title="Shorts"]',
+    // Channel / hashtag Shorts tab
+    'yt-tab-shape[tab-title="Shorts"]',
   ],
   chips: [
     'ytd-feed-filter-chip-bar-renderer',

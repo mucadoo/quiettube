@@ -84,7 +84,7 @@
     "message": "Ocultar Shorts"
   },
   "feature_shorts_description": {
-    "message": "Quita estantes de Shorts y enlaces de la barra lateral"
+    "message": "Quita estantes de Shorts, resultados de búsqueda y enlaces de la barra lateral"
   },
   "feature_chips_label": {
     "message": "Ocultar chips de categoría"

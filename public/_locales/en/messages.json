@@ -84,7 +84,7 @@
     "message": "Hide Shorts"
   },
   "feature_shorts_description": {
-    "message": "Remove Shorts shelves and sidebar navigation links"
+    "message": "Remove Shorts shelves, search results, and sidebar links"
   },
   "feature_chips_label": {
     "message": "Hide category chips"
