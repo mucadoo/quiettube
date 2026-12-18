@@ -5,11 +5,9 @@
  */
 
 import {
-  loadCustomFeedDiscovered,
   loadCustomFeedLibrary,
   loadCustomFeedSlotOrder,
   newCustomFeedId,
-  saveCustomFeedDiscovered,
   saveCustomFeedLibrary,
   saveCustomFeedSlotOrder,
   type CustomFeedEntry,
@@ -39,8 +37,6 @@ let cachedEntries: CustomFeedEntry[] = [];
 let knownCustomFeedNames = new Set<string>();
 let discovering = false;
 let autoSwapping = false;
-let didDiscover = false;
-let discoverQueued = false;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
@@ -177,54 +173,6 @@ async function waitForCustomFeedEditor(
   return 'none';
 }
 
-/**
- * Wait for a prompt editor that belongs to this chip.
- * Topic chips must not inherit the previous custom-feed textarea.
- */
-async function waitForEditorForChip(
-  chip: HTMLElement,
-  timeoutMs = 10000,
-): Promise<'form' | 'limit' | 'none'> {
-  const label = chipLabel(chip);
-  const start = Date.now();
-  let sawSelected = false;
-  while (Date.now() - start < timeoutMs) {
-    if (hasFeedLimitBanner() && isCreateChipSelected()) return 'limit';
-    const selected = getSelectedNativeChip();
-    const selectedLabel = selected ? chipLabel(selected) : '';
-    if (selectedLabel === label) {
-      sawSelected = true;
-      if (
-        getPromptTextarea() &&
-        getChipBar()?.hasAttribute('has-selected-chip-content')
-      ) {
-        return 'form';
-      }
-      // Settled on this chip with no prompt field → topic filter.
-      if (Date.now() - start > 3000 && !getForm() && !getPromptTextarea()) return 'none';
-      if (
-        Date.now() - start > 4500 &&
-        !getPromptTextarea() &&
-        !/might take a few seconds/i.test(getSelectedChipContent()?.innerText || '')
-      ) {
-        return 'none';
-      }
-    } else if (sawSelected && selectedLabel && selectedLabel !== label) {
-      return 'none';
-    }
-    await sleep(100);
-  }
-  const selected = getSelectedNativeChip();
-  if (
-    selected &&
-    chipLabel(selected) === label &&
-    getPromptTextarea() &&
-    getChipBar()?.hasAttribute('has-selected-chip-content')
-  ) {
-    return 'form';
-  }
-  return 'none';
-}
 
 function showToast(message: string, isError = false): void {
   let toast = document.getElementById(TOAST_ID) as HTMLElement | null;
@@ -314,10 +262,6 @@ function chipsAfterAll(): HTMLElement[] {
   return rest.filter((c) => !isReservedChipLabel(chipLabel(c)));
 }
 
-function clickAllChip(): void {
-  const all = getAllNativeChips().find((c) => chipLabel(c) === 'All');
-  if (all) clickChip(all);
-}
 
 function isCreateChipSelected(): boolean {
   const selected = getAllNativeChips().find(
@@ -356,15 +300,129 @@ function observeSelectedCustomFeed(): void {
   })();
 }
 
-/** Load library/slot order from storage and mark matching on-page chips — no clicking. */
+/** Read a Polymer/Lit element’s bound data if the page attached it on the node. */
+function elementData(el: Element | null): unknown {
+  if (!el) return null;
+  const node = el as HTMLElement & {
+    data?: unknown;
+    __data?: { data?: unknown };
+    chips?: unknown;
+  };
+  return node.data ?? node.__data?.data ?? node.chips ?? null;
+}
+
+function walkForChipRenderers(value: unknown, out: Array<Record<string, unknown>>, depth = 0): void {
+  if (value == null || depth > 12) return;
+  if (Array.isArray(value)) {
+    for (const item of value) walkForChipRenderers(item, out, depth + 1);
+    return;
+  }
+  if (typeof value !== 'object') return;
+  const obj = value as Record<string, unknown>;
+  if (obj.chipCloudChipRenderer && typeof obj.chipCloudChipRenderer === 'object') {
+    out.push(obj.chipCloudChipRenderer as Record<string, unknown>);
+  }
+  for (const v of Object.values(obj)) walkForChipRenderers(v, out, depth + 1);
+}
+
+function chipRendererLabel(renderer: Record<string, unknown>): string {
+  const text = renderer.text as Record<string, unknown> | string | undefined;
+  if (typeof text === 'string') return text.trim();
+  if (text && typeof text === 'object') {
+    if (typeof text.simpleText === 'string') return text.simpleText.trim();
+    const runs = text.runs;
+    if (Array.isArray(runs)) {
+      return runs
+        .map((r) => (r && typeof r === 'object' && typeof (r as { text?: string }).text === 'string' ? (r as { text: string }).text : ''))
+        .join('')
+        .trim();
+    }
+  }
+  return '';
+}
+
+function chipRendererLooksCustom(renderer: Record<string, unknown>): boolean {
+  const label = chipRendererLabel(renderer);
+  if (!label || isReservedChipLabel(label) || /^custom\s*feed$/i.test(label)) return false;
+  // Custom feeds usually expose a long-press / overflow menu for edit+delete.
+  if (renderer.onLongPressCommand || renderer.menu || renderer.menuRequestEndpoint) return true;
+  const keys = Object.keys(renderer).join(' ').toLowerCase();
+  if (/custom.?feed|feed.?custom|user.?feed|managedbyuser|iscustom/.test(keys)) return true;
+  // Nested endpoint hints
+  const blob = JSON.stringify(renderer).toLowerCase();
+  if (blob.includes('feedcustomization') || blob.includes('customfeed')) return true;
+  return false;
+}
+
+/** Silent: pull custom-feed names (and prompts if present) from chip-bar model / ytInitialData. */
+async function syncFromPageDataSilent(): Promise<void> {
+  const renderers: Array<Record<string, unknown>> = [];
+  walkForChipRenderers(elementData(getChipBar()), renderers);
+
+  // ytInitialData may exist as a script global inaccessible from isolated world;
+  // still try common script JSON blobs in the DOM.
+  for (const script of document.querySelectorAll('script')) {
+    const t = script.textContent || '';
+    if (!t.includes('chipCloudChipRenderer')) continue;
+    if (t.length > 2_000_000) continue;
+    try {
+      const m = t.match(/ytInitialData\s*=\s*(\{[\s\S]*?\});/);
+      if (m) walkForChipRenderers(JSON.parse(m[1]!), renderers);
+    } catch {
+      /* ignore parse failures */
+    }
+  }
+
+  const seen = new Set<string>();
+  let order = await loadCustomFeedSlotOrder();
+  for (const renderer of renderers) {
+    if (!chipRendererLooksCustom(renderer)) continue;
+    const label = chipRendererLabel(renderer);
+    if (!label || seen.has(label.toLowerCase())) continue;
+    seen.add(label.toLowerCase());
+    rememberCustomFeedName(label);
+
+    const blob = JSON.stringify(renderer);
+    const promptMatch =
+      blob.match(/"prompt(?:Text)?"\s*:\s*"((?:\\.|[^"\\])*)"/i) ||
+      blob.match(/"query"\s*:\s*"((?:\\.|[^"\\])*)"/i);
+    let prompt = '';
+    if (promptMatch) {
+      try {
+        prompt = JSON.parse(`"${promptMatch[1]}"`) as string;
+      } catch {
+        prompt = promptMatch[1] || '';
+      }
+    }
+
+    const existing = cachedEntries.find(
+      (e) => e.name.trim().toLowerCase() === label.toLowerCase(),
+    );
+    if (!existing) {
+      await upsertLibraryEntry(label, prompt);
+    } else if (prompt && !existing.prompt.trim()) {
+      await upsertLibraryEntry(label, prompt);
+    }
+    if (!order.includes(label)) order.push(label);
+  }
+
+  // Keep slot order aligned with known live custom chips when possible.
+  const liveLabels = new Set(
+    getAllNativeChips()
+      .filter((c) => !isCreateCustomFeedChip(c) && !isReservedChipLabel(chipLabel(c)))
+      .map((c) => chipLabel(c)),
+  );
+  order = order.filter((n) => liveLabels.has(n) || knownCustomFeedNames.has(n));
+  if (order.length) await saveCustomFeedSlotOrder(order);
+}
+
+/** Load library from storage + silent page data. Never clicks chips. */
 async function hydrateLibraryState(): Promise<void> {
   cachedEntries = await loadCustomFeedLibrary();
   const order = await loadCustomFeedSlotOrder();
   for (const name of order) rememberCustomFeedName(name);
   for (const e of cachedEntries) rememberCustomFeedName(e.name);
-  didDiscover = await loadCustomFeedDiscovered();
 
-  // Soft-match: chips already in the library are custom feeds (no UI probing).
   for (const chip of chipsAfterAll()) {
     const label = chipLabel(chip);
     if (
@@ -374,153 +432,20 @@ async function hydrateLibraryState(): Promise<void> {
       rememberCustomFeedName(label);
     }
   }
+
+  try {
+    await syncFromPageDataSilent();
+  } catch (err) {
+    console.warn('[QuietTube] silent custom-feed sync failed', err);
+  }
 }
 
-/**
- * Prefer silent hydrate. Only click through chips once (persisted) when we have
- * nothing saved yet — YouTube only exposes prompts after selecting a feed.
- */
-async function maybeDiscoverOnce(): Promise<void> {
+async function bootstrapLibrary(): Promise<void> {
   if (!active) return;
   await hydrateLibraryState();
   scheduleMount();
-
-  if (didDiscover) return;
-
-  // Already have saved prompts from a prior session — never click again.
-  if (cachedEntries.some((e) => e.prompt.trim().length > 0) || cachedEntries.length > 0) {
-    didDiscover = true;
-    await saveCustomFeedDiscovered(true);
-    if ((await loadCustomFeedSlotOrder()).length === 0) {
-      const liveKnown = chipsAfterAll()
-        .map((c) => chipLabel(c))
-        .filter((label) =>
-          cachedEntries.some((e) => e.name.trim().toLowerCase() === label.toLowerCase()),
-        );
-      if (liveKnown.length) await saveCustomFeedSlotOrder(liveKnown);
-    }
-    return;
-  }
-
-  // First run with an empty library — one-time UI probe.
-  await discoverAndImportLiveCustomFeeds(true);
 }
 
-/**
- * Walk chips after All: custom feeds open the prompt form; topic chips do not.
- * Import each live custom feed into the local library (name + prompt).
- * Disruptive — only used for the one-time first sync.
- */
-async function discoverAndImportLiveCustomFeeds(force = false): Promise<void> {
-  if (!active || discovering || applying || autoSwapping) return;
-  if (didDiscover && !force) return;
-  if (!getChipBar() || chipsAfterAll().length === 0) {
-    discoverQueued = true;
-    return;
-  }
-
-  discovering = true;
-  discoverQueued = false;
-  setCustomFeedLibraryApplying(true);
-  const imported: string[] = [];
-  let hitTopicChip = false;
-  try {
-    // Let the chip bar finish hydrating before probing.
-    await sleep(2000);
-    if (!getChipBar() || chipsAfterAll().length === 0) {
-      discoverQueued = true;
-      didDiscover = false;
-      return;
-    }
-
-    // Snapshot labels only — chip nodes go stale after each selection.
-    const candidateLabels = chipsAfterAll()
-      .map((c) => chipLabel(c))
-      .filter(Boolean)
-      .slice(0, 8);
-
-    for (const label of candidateLabels) {
-      if (!active) break;
-      clickAllChip();
-      await sleep(350);
-
-      const chip = findNativeChipByName(label);
-      if (!chip) continue;
-      clickChip(chip);
-      expandCustomFeedEditor();
-      const state = await waitForEditorForChip(chip, 12000);
-      // Topic filter: no customization form for this chip → stop.
-      if (state === 'none') {
-        hitTopicChip = true;
-        break;
-      }
-      if (state === 'limit') break;
-
-      const selected = getSelectedNativeChip();
-      const bar = getChipBar();
-      const hasSelectedContent = bar?.hasAttribute('has-selected-chip-content');
-      if (
-        !selected ||
-        chipLabel(selected) !== label ||
-        !getPromptTextarea() ||
-        !hasSelectedContent
-      ) {
-        hitTopicChip = true;
-        break;
-      }
-      rememberCustomFeedName(label);
-      const prompt = getPromptTextarea()?.value?.trim() ?? '';
-      await upsertLibraryEntry(label, prompt);
-      imported.push(label);
-      await sleep(250);
-    }
-
-    if (imported.length > 0) {
-      const prevOrder = await loadCustomFeedSlotOrder();
-      let order: string[];
-      if (prevOrder.length === 0) {
-        // First sync: DOM order after All ≈ oldest → newest.
-        order = imported;
-      } else {
-        order = prevOrder.filter((n) => imported.includes(n));
-        for (const name of imported) {
-          if (!order.includes(name)) order.push(name);
-        }
-      }
-      await saveCustomFeedSlotOrder(order);
-      showToast(
-        imported.length === 1
-          ? `Saved “${imported[0]}” from YouTube`
-          : `Saved ${imported.length} custom feeds from YouTube`,
-      );
-      didDiscover = true;
-      await saveCustomFeedDiscovered(true);
-    } else if (hitTopicChip) {
-      // No custom feeds on this account.
-      didDiscover = true;
-      await saveCustomFeedDiscovered(true);
-    } else {
-      // Timed out before confirming — retry later (still no persisted flag).
-      discoverQueued = true;
-      didDiscover = false;
-    }
-
-    clickAllChip();
-    void refreshLibraryChips();
-  } catch (err) {
-    console.warn('[QuietTube] discover custom feeds failed', err);
-    discoverQueued = true;
-    didDiscover = false;
-  } finally {
-    discovering = false;
-    setCustomFeedLibraryApplying(false);
-  }
-}
-
-/**
- * YouTube create UI hit the feed limit → redirect into editing the oldest slot.
- * Preserves any draft prompt the user already typed.
- */
 async function autoSwapCreateAtLimit(): Promise<void> {
   if (!active || applying || discovering || autoSwapping) return;
   // Create chip just clicked — wait briefly for YouTube’s limit banner.
@@ -1086,11 +1011,6 @@ function ensureAttachLoop(): void {
     if (hasFeedLimitBanner() && isCreateChipSelected()) {
       void autoSwapCreateAtLimit();
     }
-    // One-time discover only — never re-click feeds every interval/page tick.
-    if (discoverQueued && !didDiscover && !discovering) {
-      discoverQueued = false;
-      void maybeDiscoverOnce();
-    }
   }, 1500);
 }
 
@@ -1151,10 +1071,9 @@ export function configureCustomFeedLibrary(config: {
   if (config.enabled) {
     if (!active) {
       active = true;
-      discoverQueued = false;
       document.addEventListener('click', onDocumentClickCapture, true);
       chrome.runtime.onMessage.addListener(onMessage);
-      void maybeDiscoverOnce();
+      void bootstrapLibrary();
       ensureObserver();
       ensureAttachLoop();
     } else {
@@ -1164,7 +1083,6 @@ export function configureCustomFeedLibrary(config: {
   } else if (active) {
     active = false;
     pendingReplaceEntry = null;
-    discoverQueued = false;
     document.removeEventListener('click', onDocumentClickCapture, true);
     chrome.runtime.onMessage.removeListener(onMessage);
     stopObserver();

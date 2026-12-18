@@ -268,8 +268,6 @@ export interface CustomFeedEntry {
 
 export const CUSTOM_FEED_LIBRARY_KEY = 'customFeedLibrary';
 export const CUSTOM_FEED_SLOT_ORDER_KEY = 'customFeedSlotOrder';
-/** True after the one-time click-through import of live YouTube custom feeds. */
-export const CUSTOM_FEED_DISCOVERED_KEY = 'customFeedLibraryDiscovered';
 
 export type Settings = Record<Feature, boolean> & {
   enabled: boolean;
@@ -462,15 +460,6 @@ export async function loadCustomFeedSlotOrder(): Promise<string[]> {
 
 export async function saveCustomFeedSlotOrder(names: string[]): Promise<void> {
   await chrome.storage.local.set({ [CUSTOM_FEED_SLOT_ORDER_KEY]: names });
-}
-
-export async function loadCustomFeedDiscovered(): Promise<boolean> {
-  const stored = await chrome.storage.local.get(CUSTOM_FEED_DISCOVERED_KEY);
-  return stored[CUSTOM_FEED_DISCOVERED_KEY] === true;
-}
-
-export async function saveCustomFeedDiscovered(value: boolean): Promise<void> {
-  await chrome.storage.local.set({ [CUSTOM_FEED_DISCOVERED_KEY]: value });
 }
 
 export function newCustomFeedId(): string {
