@@ -473,6 +473,9 @@ function onBridgeMessage(event: MessageEvent): void {
     feeds?: Array<{ name?: string; prompt?: string }>;
     status?: string;
     count?: number;
+    ok?: boolean;
+    error?: string;
+    oldestName?: string;
   } | null;
   if (!data || data.source !== FEED_BRIDGE_SOURCE) return;
 
@@ -502,6 +505,10 @@ function onBridgeMessage(event: MessageEvent): void {
         ? 'Synced 1 custom feed in the background'
         : `Synced ${data.count} custom feeds in the background`,
     );
+  }
+
+  if (data.type === 'replace-result' && data.ok === false) {
+    console.warn('[QuietTube] replace failed', data);
   }
 }
 
@@ -629,13 +636,56 @@ async function maybeHintCreateAtLimit(): Promise<void> {
   }
 }
 
-/** If submit is blocked by the limit banner, apply the draft onto the oldest slot. */
+function requestBridgeReplace(oldestName: string, prompt: string): Promise<boolean> {
+  ensureFeedBridgeScript();
+  return new Promise((resolve) => {
+    const timeout = window.setTimeout(() => {
+      window.removeEventListener('message', onMsg);
+      resolve(false);
+    }, 20000);
+
+    function onMsg(event: MessageEvent): void {
+      if (event.source !== window) return;
+      const data = event.data as {
+        source?: string;
+        type?: string;
+        ok?: boolean;
+        error?: string;
+        oldestName?: string;
+        prompt?: string;
+      } | null;
+      if (!data || data.source !== FEED_BRIDGE_SOURCE) return;
+      if (data.type !== 'replace-result') return;
+      window.clearTimeout(timeout);
+      window.removeEventListener('message', onMsg);
+      resolve(Boolean(data.ok));
+    }
+
+    window.addEventListener('message', onMsg);
+    window.postMessage(
+      {
+        source: 'quiettube-feed-bridge-request',
+        type: 'replace-oldest',
+        oldestName,
+        prompt,
+      },
+      '*',
+    );
+  });
+}
+
+/** Capture the create-form draft, then replace the oldest slot via page-world Update. */
 async function submitDraftByReplacingOldest(): Promise<boolean> {
   if (applying || discovering || autoSwapping) return false;
+  // Capture draft BEFORE leaving the create panel.
   const draft = getPromptTextarea()?.value?.trim() ?? '';
-  if (!draft) return false;
+  if (!draft) {
+    showToast('Type a prompt first', true);
+    return false;
+  }
 
   applying = true;
+  autoSwapping = true;
   setCustomFeedLibraryApplying(true);
   try {
     if (liveCustomFeedChips().length === 0) {
@@ -644,23 +694,40 @@ async function submitDraftByReplacingOldest(): Promise<boolean> {
       }
     }
     const oldest = await pickOldestSlotChip();
-    if (!oldest) return false;
+    if (!oldest) {
+      showToast('Could not find a feed to replace', true);
+      return false;
+    }
     const previousName = chipLabel(oldest);
-    const opened = await openEditForm(oldest);
-    if (!opened) return false;
-    const ok = await fillPromptAndSubmit(draft);
-    if (!ok) return false;
+    clearLimitAffordances();
+    showToast(`Replacing “${previousName}”…`);
+
+    const ok = await requestBridgeReplace(previousName, draft);
+    if (!ok) {
+      // Fallback: content-script DOM path.
+      const opened = await openEditForm(oldest);
+      if (!opened) {
+        showToast('Could not open the oldest feed to replace it', true);
+        return false;
+      }
+      const filled = await fillPromptAndSubmit(draft);
+      if (!filled) return false;
+    }
+
     const name = draft.slice(0, 40) || previousName;
     await upsertLibraryEntry(name, draft);
     await touchSlotOrder(name, previousName);
-    await sleep(400);
+    rememberCustomFeedName(previousName);
+    await sleep(500);
     observeSelectedCustomFeed();
     showToast(`Replaced “${previousName}”`);
     void refreshLibraryChips();
     return true;
   } finally {
     applying = false;
+    autoSwapping = false;
     setCustomFeedLibraryApplying(false);
+    limitHintShown = false;
   }
 }
 

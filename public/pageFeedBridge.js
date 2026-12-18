@@ -8,6 +8,7 @@
 
   var SOURCE = 'quiettube-feed-bridge';
   var syncing = false;
+  var replacing = false;
 
   function post(payload) {
     try {
@@ -309,7 +310,7 @@
   }
 
   async function syncCustomFeeds() {
-    if (syncing) {
+    if (syncing || replacing) {
       post({ type: 'sync-status', status: 'busy' });
       return;
     }
@@ -432,11 +433,180 @@
     });
   };
 
+  function sleep(ms) {
+    return new Promise(function (resolve) {
+      setTimeout(resolve, ms);
+    });
+  }
+
+  function chipLabelEl(chip) {
+    var el = chip && chip.querySelector('.ytChipShapeText');
+    return el && el.textContent ? el.textContent.trim() : '';
+  }
+
+  function findChipByName(name) {
+    var chips = document.querySelectorAll(
+      'ytd-feed-filter-chip-bar-renderer #chips > yt-chip-cloud-chip-renderer',
+    );
+    var needle = String(name || '').trim().toLowerCase();
+    for (var i = 0; i < chips.length; i++) {
+      if (chipLabelEl(chips[i]).toLowerCase() === needle) return chips[i];
+    }
+    return null;
+  }
+
+  function clickChipEl(chip) {
+    if (!chip) return;
+    var btn = chip.querySelector('button.ytChipShapeButtonReset, button[role="tab"], button');
+    (btn || chip).click();
+  }
+
+  function getPromptTextarea() {
+    return document.querySelector(
+      '#selected-chip-content textarea.ytdFeedCustomizationFormViewModelInputField, #selected-chip-content textarea.ytdFeedCustomizationFormViewModelTextArea, #selected-chip-content textarea[aria-label*="Describe"], #selected-chip-content textarea',
+    );
+  }
+
+  function getUpdateButton() {
+    return document.querySelector(
+      '#selected-chip-content .ytdFeedCustomizationFormViewModelSubmitButtonContainer button, #selected-chip-content button[aria-label="Update feed"], #selected-chip-content button[aria-label="Create feed"]',
+    );
+  }
+
+  function setTextareaValue(el, value) {
+    var proto = window.HTMLTextAreaElement.prototype;
+    var desc = Object.getOwnPropertyDescriptor(proto, 'value');
+    if (desc && desc.set) desc.set.call(el, value);
+    else el.value = value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    try {
+      el.dispatchEvent(
+        new InputEvent('input', {
+          bubbles: true,
+          cancelable: true,
+          inputType: 'insertFromPaste',
+          data: value,
+        }),
+      );
+    } catch (_) {}
+  }
+
+  function selectedChipLabel() {
+    var selected = document.querySelector(
+      'ytd-feed-filter-chip-bar-renderer yt-chip-cloud-chip-renderer[selected], ytd-feed-filter-chip-bar-renderer yt-chip-cloud-chip-renderer.iron-selected',
+    );
+    return chipLabelEl(selected);
+  }
+
+  async function waitForEditForm(expectedName, timeoutMs) {
+    var start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      var label = selectedChipLabel();
+      var ta = getPromptTextarea();
+      var panel = document.querySelector('#selected-chip-content');
+      var text = (panel && panel.innerText) || '';
+      var limited = /reached your feed limit/i.test(text);
+      if (
+        ta &&
+        !limited &&
+        label &&
+        label.toLowerCase() === String(expectedName || '').trim().toLowerCase()
+      ) {
+        return true;
+      }
+      await sleep(120);
+    }
+    return false;
+  }
+
+  /**
+   * Replace an existing custom feed’s prompt in the page world (Polymer-safe).
+   * Does not use the Create (+) panel — opens the target chip, writes, Updates.
+   */
+    async function replaceOldestFeed(oldestName, prompt) {
+    var name = String(oldestName || '').trim();
+    var draft = String(prompt || '').trim();
+    if (!name || !draft) {
+      post({ type: 'replace-result', ok: false, error: 'missing-name-or-prompt' });
+      return;
+    }
+    if (replacing) {
+      post({ type: 'replace-result', ok: false, error: 'busy' });
+      return;
+    }
+    replacing = true;
+    post({ type: 'replace-status', status: 'start', oldestName: name });
+    try {
+      var chip = findChipByName(name);
+      if (!chip) {
+        post({ type: 'replace-result', ok: false, error: 'chip-not-found', oldestName: name });
+        return;
+      }
+
+      clickChipEl(chip);
+      await sleep(250);
+      var opened = await waitForEditForm(name, 12000);
+      if (!opened) {
+        clickChipEl(chip);
+        opened = await waitForEditForm(name, 8000);
+      }
+      if (!opened) {
+        post({ type: 'replace-result', ok: false, error: 'editor-timeout', oldestName: name });
+        return;
+      }
+
+      var ta = getPromptTextarea();
+      if (!ta) {
+        post({ type: 'replace-result', ok: false, error: 'no-textarea' });
+        return;
+      }
+
+      ta.focus();
+      setTextareaValue(ta, '');
+      await sleep(80);
+      setTextareaValue(ta, draft);
+      await sleep(120);
+      if ((ta.value || '').trim() !== draft) {
+        setTextareaValue(ta, draft);
+        await sleep(120);
+      }
+
+      var enabled = false;
+      var start = Date.now();
+      while (Date.now() - start < 4000) {
+        var btn = getUpdateButton();
+        if (btn && !btn.disabled && btn.getAttribute('aria-disabled') !== 'true') {
+          enabled = true;
+          break;
+        }
+        setTextareaValue(ta, draft);
+        await sleep(150);
+      }
+
+      var updateBtn = getUpdateButton();
+      if (!enabled || !updateBtn) {
+        post({ type: 'replace-result', ok: false, error: 'update-disabled', oldestName: name });
+        return;
+      }
+
+      updateBtn.click();
+      await sleep(1000);
+      post({ type: 'replace-result', ok: true, oldestName: name, prompt: draft });
+      post({ type: 'feed', name: name, prompt: draft, via: 'replace' });
+    } finally {
+      replacing = false;
+    }
+  }
+
   window.addEventListener('message', function (event) {
     if (event.source !== window) return;
     var data = event.data;
     if (!data || data.source !== 'quiettube-feed-bridge-request') return;
     if (data.type === 'sync') syncCustomFeeds();
+    if (data.type === 'replace-oldest') {
+      replaceOldestFeed(data.oldestName, data.prompt);
+    }
   });
 
   post({ type: 'ready' });
