@@ -1,6 +1,7 @@
 /**
  * Local unlimited custom-feed prompt library. Applies into YouTube’s allowed
  * slots (create when under limit, else edit the oldest slot).
+ * On-page: interactive chips injected into #chips alongside YouTube’s chips.
  */
 
 import {
@@ -16,20 +17,24 @@ import {
   setCustomFeedLibraryApplying,
 } from './customFeedEditor';
 
-const PANEL_ID = 'quiettube-feed-library';
+const CHIPS_HOST_ID = 'quiettube-library-chips';
 const STYLE_ID = 'quiettube-feed-library-style';
 const TOAST_ID = 'quiettube-feed-library-toast';
 const MSG_APPLY = 'quiettube.applyCustomFeed';
 const MSG_SAVE_CURRENT = 'quiettube.saveCurrentCustomFeed';
+const CHIP_ATTR = 'data-quiettube-feed-id';
 
 let active = false;
 let chipsHidden = false;
-let panelOpen = false;
 let applying = false;
+/** When set, the next custom-feed chip click is the replace target. */
+let pendingReplaceEntry: CustomFeedEntry | null = null;
 let attachTimer: number | null = null;
 let observer: MutationObserver | null = null;
 let mountRaf: number | null = null;
 let cachedEntries: CustomFeedEntry[] = [];
+/** Chip labels confirmed as YouTube custom feeds (not topic filters). */
+let knownCustomFeedNames = new Set<string>();
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
@@ -37,6 +42,12 @@ function sleep(ms: number): Promise<void> {
 
 function getChipBar(): HTMLElement | null {
   return document.querySelector<HTMLElement>('ytd-feed-filter-chip-bar-renderer');
+}
+
+function getChipsSelector(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(
+    'ytd-feed-filter-chip-bar-renderer #chips, ytd-feed-filter-chip-bar-renderer iron-selector#chips',
+  );
 }
 
 function getSelectedChipContent(): HTMLElement | null {
@@ -62,57 +73,54 @@ function isCreateCustomFeedChip(chip: Element): boolean {
 }
 
 function isReservedChipLabel(label: string): boolean {
-  if (!label) return true;
-  if (label === 'All' || label === 'Custom feed') return true;
-  return false;
+  return !label || label === 'All' || label === 'Custom feed';
 }
 
-function getAllChips(): HTMLElement[] {
+function getAllNativeChips(): HTMLElement[] {
   return [
     ...document.querySelectorAll<HTMLElement>(
-      'ytd-feed-filter-chip-bar-renderer yt-chip-cloud-chip-renderer',
+      'ytd-feed-filter-chip-bar-renderer #chips > yt-chip-cloud-chip-renderer',
     ),
   ];
 }
 
-function getNamedCustomFeedChips(): HTMLElement[] {
-  return getAllChips().filter((chip) => {
-    const label = chipLabel(chip);
-    if (isReservedChipLabel(label)) return false;
-    if (isCreateCustomFeedChip(chip)) return false;
-    return true;
-  });
-}
-
 function findCreateChip(): HTMLElement | null {
-  for (const chip of getAllChips()) {
-    if (isCreateCustomFeedChip(chip)) return chip;
-  }
-  return null;
+  return getAllNativeChips().find((chip) => isCreateCustomFeedChip(chip)) ?? null;
 }
 
-function findChipByName(name: string): HTMLElement | null {
+function findNativeChipByName(name: string): HTMLElement | null {
   const needle = name.trim().toLowerCase();
-  for (const chip of getNamedCustomFeedChips()) {
+  for (const chip of getAllNativeChips()) {
+    if (isCreateCustomFeedChip(chip)) continue;
     if (chipLabel(chip).toLowerCase() === needle) return chip;
   }
   return null;
 }
 
-function isCreateAvailable(): boolean {
-  const create = findCreateChip();
-  if (!create) return false;
-  if (create.hasAttribute('disabled') || create.getAttribute('aria-disabled') === 'true') {
-    return false;
-  }
-  const btn = create.querySelector('button');
-  if (btn?.disabled || btn?.getAttribute('aria-disabled') === 'true') return false;
-  // YouTube may grey out / hide the create chip when at the slot limit.
-  const style = window.getComputedStyle(create);
-  if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
-    return false;
-  }
-  return true;
+function hasFeedLimitBanner(): boolean {
+  const root = getSelectedChipContent();
+  if (!root) return false;
+  const text = root.textContent ?? '';
+  return /reached your feed limit/i.test(text) || /delete a feed to make room/i.test(text);
+}
+
+function getPromptTextarea(): HTMLTextAreaElement | null {
+  const root = getForm() ?? getSelectedChipContent();
+  if (!root) return null;
+  return (
+    root.querySelector<HTMLTextAreaElement>(
+      'textarea.ytdFeedCustomizationFormViewModelInputField, textarea.ytdFeedCustomizationFormViewModelTextArea, textarea[aria-label*="Describe"], textarea[placeholder*="Describe"], textarea',
+    ) ?? null
+  );
+}
+
+function findSubmitButton(): HTMLButtonElement | null {
+  const root = getForm() ?? getSelectedChipContent();
+  if (!root) return null;
+  const explicit = root.querySelector<HTMLButtonElement>(
+    '.ytdFeedCustomizationFormViewModelSubmitButtonContainer button, button[aria-label="Update feed"], button[aria-label="Create feed"]',
+  );
+  return explicit;
 }
 
 function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
@@ -126,71 +134,18 @@ function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: strin
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-function getFormFields(): {
-  name: HTMLInputElement | HTMLTextAreaElement | null;
-  prompt: HTMLInputElement | HTMLTextAreaElement | null;
-} {
-  const root = getForm() ?? getSelectedChipContent();
-  if (!root) return { name: null, prompt: null };
-
-  const fields = [
-    ...root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-      'textarea, input[type="text"], input:not([type]), input[type="search"]',
-    ),
-  ].filter((el) => {
-    const type = (el.getAttribute('type') || 'text').toLowerCase();
-    if (type === 'hidden' || type === 'checkbox' || type === 'radio' || type === 'submit') {
-      return false;
-    }
-    return true;
-  });
-
-  if (fields.length === 0) return { name: null, prompt: null };
-
-  const textarea = fields.find((f) => f.tagName === 'TEXTAREA') ?? null;
-  const inputs = fields.filter((f) => f.tagName === 'INPUT');
-
-  // Typical layout: name input + prompt textarea (or two textareas).
-  if (textarea && inputs.length >= 1) {
-    return { name: inputs[0]!, prompt: textarea };
-  }
-  if (fields.length >= 2) {
-    return { name: fields[0]!, prompt: fields[1]! };
-  }
-  return { name: fields[0]!, prompt: fields[0]! };
+function clickChip(chip: HTMLElement): void {
+  const btn = chip.querySelector<HTMLElement>('button.ytChipShapeButtonReset, button[role="tab"], button');
+  (btn ?? chip).click();
 }
 
-function readFormValues(): { name: string; prompt: string } | null {
-  const { name, prompt } = getFormFields();
-  if (!name && !prompt) return null;
-  return {
-    name: (name?.value ?? '').trim(),
-    prompt: (prompt?.value ?? '').trim(),
-  };
-}
-
-async function waitForForm(timeoutMs = 4000): Promise<boolean> {
+async function waitFor(predicate: () => boolean, timeoutMs = 4000): Promise<boolean> {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
-    const { name, prompt } = getFormFields();
-    if (name || prompt) return true;
-    await sleep(100);
+    if (predicate()) return true;
+    await sleep(80);
   }
   return false;
-}
-
-function findSubmitButton(): HTMLElement | null {
-  const root = getForm() ?? getSelectedChipContent();
-  if (!root) return null;
-  const explicit = root.querySelector<HTMLElement>(
-    '.ytdFeedCustomizationFormViewModelSubmitButtonContainer button, button[aria-label="Update feed"], button[aria-label="Create feed"]',
-  );
-  if (explicit) return explicit;
-  const buttons = [...root.querySelectorAll<HTMLButtonElement>('button')];
-  return (
-    buttons.find((b) => /update|create|save|done/i.test(b.textContent || b.getAttribute('aria-label') || '')) ??
-    null
-  );
 }
 
 function showToast(message: string, isError = false): void {
@@ -203,9 +158,13 @@ function showToast(message: string, isError = false): void {
   toast.className = `quiettube-feed-toast${isError ? ' quiettube-feed-toast--error' : ''}`;
   toast.textContent = message;
   toast.classList.add('quiettube-feed-toast--show');
-  window.setTimeout(() => {
-    toast?.classList.remove('quiettube-feed-toast--show');
-  }, 2800);
+  window.setTimeout(() => toast?.classList.remove('quiettube-feed-toast--show'), 3200);
+}
+
+function rememberCustomFeedName(name: string): void {
+  const trimmed = name.trim();
+  if (!trimmed || isReservedChipLabel(trimmed)) return;
+  knownCustomFeedNames.add(trimmed);
 }
 
 async function upsertLibraryEntry(name: string, prompt: string): Promise<CustomFeedEntry> {
@@ -216,73 +175,123 @@ async function upsertLibraryEntry(name: string, prompt: string): Promise<CustomF
   const entry: CustomFeedEntry = existing
     ? { ...existing, name, prompt, updatedAt: Date.now() }
     : { id: newCustomFeedId(), name, prompt, updatedAt: Date.now() };
-
   const next = existing
     ? entries.map((e) => (e.id === entry.id ? entry : e))
     : [entry, ...entries];
   await saveCustomFeedLibrary(next);
   cachedEntries = next;
+  rememberCustomFeedName(name);
   return entry;
 }
 
 async function touchSlotOrder(name: string, previousName?: string): Promise<void> {
+  rememberCustomFeedName(name);
   let order = await loadCustomFeedSlotOrder();
   if (previousName && previousName !== name) {
     order = order.filter((n) => n !== previousName);
   }
   order = order.filter((n) => n !== name);
   order.push(name);
-  // Drop names that no longer exist as chips (best-effort).
-  const live = new Set(getNamedCustomFeedChips().map((c) => chipLabel(c)));
-  order = order.filter((n) => live.has(n) || n === name);
-  for (const chip of getNamedCustomFeedChips()) {
-    const label = chipLabel(chip);
-    if (!order.includes(label)) order.unshift(label);
+  const liveLabels = new Set(
+    getAllNativeChips()
+      .filter((c) => !isCreateCustomFeedChip(c) && !isReservedChipLabel(chipLabel(c)))
+      .map((c) => chipLabel(c)),
+  );
+  order = order.filter((n) => liveLabels.has(n) || n === name || knownCustomFeedNames.has(n));
+  for (const label of knownCustomFeedNames) {
+    if (liveLabels.has(label) && !order.includes(label)) order.unshift(label);
   }
   await saveCustomFeedSlotOrder(order);
 }
 
-async function pickOldestSlotChip(): Promise<HTMLElement | null> {
-  const chips = getNamedCustomFeedChips();
-  if (chips.length === 0) return null;
-
-  const order = await loadCustomFeedSlotOrder();
-  for (const name of order) {
-    const chip = findChipByName(name);
-    if (chip) return chip;
-  }
-  // Fallback: first named chip (DOM order ≈ creation order).
-  return chips[0] ?? null;
+function liveCustomFeedChips(): HTMLElement[] {
+  const chips = getAllNativeChips().filter((chip) => {
+    const label = chipLabel(chip);
+    if (isCreateCustomFeedChip(chip) || isReservedChipLabel(label)) return false;
+    if (knownCustomFeedNames.has(label)) return true;
+    if (cachedEntries.some((e) => e.name.trim().toLowerCase() === label.toLowerCase())) {
+      return true;
+    }
+    return false;
+  });
+  return chips;
 }
 
-async function fillAndSubmit(name: string, prompt: string, previousChipName?: string): Promise<boolean> {
-  const ready = await waitForForm();
+async function pickOldestSlotChip(): Promise<HTMLElement | null> {
+  const live = liveCustomFeedChips();
+  const order = await loadCustomFeedSlotOrder();
+  for (const name of order) {
+    const chip = live.find((c) => chipLabel(c) === name) ?? findNativeChipByName(name);
+    if (chip && !isCreateCustomFeedChip(chip) && chipLabel(chip) !== 'All') return chip;
+  }
+  return live[0] ?? null;
+}
+
+function observeSelectedCustomFeed(): void {
+  const selected = getAllNativeChips().find(
+    (c) => c.hasAttribute('selected') || c.classList.contains('iron-selected'),
+  );
+  if (!selected || isCreateCustomFeedChip(selected)) return;
+  const label = chipLabel(selected);
+  if (isReservedChipLabel(label)) return;
+  if (!getPromptTextarea() && !getForm()) return;
+  // Form open on a named chip ⇒ this is a YouTube custom feed (not a topic chip).
+  rememberCustomFeedName(label);
+  void touchSlotOrder(label);
+}
+
+async function fillPromptAndSubmit(prompt: string): Promise<boolean> {
+  const ready = await waitFor(() => Boolean(getPromptTextarea()));
   if (!ready) {
     showToast('Could not open YouTube’s custom feed form', true);
     return false;
   }
-
-  const fields = getFormFields();
-  if (!fields.name && !fields.prompt) {
-    showToast('Could not find feed name/prompt fields', true);
+  if (hasFeedLimitBanner()) {
+    return false;
+  }
+  const textarea = getPromptTextarea();
+  if (!textarea) {
+    showToast('Could not find the prompt field', true);
     return false;
   }
 
-  if (fields.name) setNativeValue(fields.name, name);
-  if (fields.prompt) setNativeValue(fields.prompt, prompt);
-  await sleep(80);
+  setNativeValue(textarea, prompt);
+  // YouTube enables submit after input; wait for it.
+  await waitFor(() => {
+    const btn = findSubmitButton();
+    return Boolean(btn && !btn.disabled && btn.getAttribute('aria-disabled') !== 'true');
+  }, 2000);
 
   const submit = findSubmitButton();
-  if (!submit) {
-    showToast('Could not find Create/Update button', true);
+  if (!submit || submit.disabled || submit.getAttribute('aria-disabled') === 'true') {
+    showToast('Update button stayed disabled — check the prompt', true);
     return false;
   }
-
   submit.click();
-  await upsertLibraryEntry(name, prompt);
-  await touchSlotOrder(name, previousChipName);
-  await sleep(350);
   return true;
+}
+
+async function openCreateForm(): Promise<'ok' | 'limit' | 'fail'> {
+  const create = findCreateChip();
+  if (!create) return 'fail';
+  clickChip(create);
+  expandCustomFeedEditor();
+  const opened = await waitFor(() => Boolean(getForm() || getPromptTextarea() || hasFeedLimitBanner()));
+  if (!opened) return 'fail';
+  if (hasFeedLimitBanner()) return 'limit';
+  return 'ok';
+}
+
+async function openEditForm(chip: HTMLElement): Promise<boolean> {
+  clickChip(chip);
+  expandCustomFeedEditor();
+  await sleep(200);
+  // Second click / expand if YouTube kept the panel collapsed.
+  if (!getPromptTextarea()) {
+    clickChip(chip);
+    expandCustomFeedEditor();
+  }
+  return waitFor(() => Boolean(getPromptTextarea()) && !hasFeedLimitBanner());
 }
 
 export async function applyCustomFeed(entry: CustomFeedEntry): Promise<boolean> {
@@ -296,43 +305,89 @@ export async function applyCustomFeed(entry: CustomFeedEntry): Promise<boolean> 
   }
 
   applying = true;
+  pendingReplaceEntry = null;
   setCustomFeedLibraryApplying(true);
   try {
-    const createOk = isCreateAvailable();
-    if (createOk) {
-      const create = findCreateChip();
-      create?.click();
-      expandCustomFeedEditor();
-      await sleep(200);
-      const ok = await fillAndSubmit(entry.name, entry.prompt);
-      if (ok) showToast(`Applied “${entry.name}”`);
-      return ok;
+    // Already live under this name → update its prompt in place.
+    const existing = findNativeChipByName(entry.name);
+    if (
+      existing &&
+      (knownCustomFeedNames.has(entry.name) ||
+        liveCustomFeedChips().some((c) => c === existing))
+    ) {
+      const opened = await openEditForm(existing);
+      if (!opened) {
+        showToast('Could not open that feed’s editor', true);
+        return false;
+      }
+      const ok = await fillPromptAndSubmit(entry.prompt);
+      if (!ok) return false;
+      await upsertLibraryEntry(entry.name, entry.prompt);
+      await touchSlotOrder(entry.name);
+      showToast(`Updated “${entry.name}”`);
+      return true;
     }
 
-    const oldest = await pickOldestSlotChip();
-    if (!oldest) {
-      showToast('No custom feed slot available to replace', true);
+    const createState = await openCreateForm();
+    if (createState === 'ok') {
+      const ok = await fillPromptAndSubmit(entry.prompt);
+      if (!ok) return false;
+      await upsertLibraryEntry(entry.name, entry.prompt);
+      // Name may be AI-assigned; keep our label in slot order and refresh after chips update.
+      await touchSlotOrder(entry.name);
+      await sleep(500);
+      observeSelectedCustomFeed();
+      const named = getAllNativeChips().find(
+        (c) =>
+          (c.hasAttribute('selected') || c.classList.contains('iron-selected')) &&
+          !isCreateCustomFeedChip(c) &&
+          chipLabel(c) !== 'All',
+      );
+      if (named) {
+        const liveName = chipLabel(named);
+        rememberCustomFeedName(liveName);
+        if (liveName !== entry.name) {
+          await upsertLibraryEntry(liveName, entry.prompt);
+          await touchSlotOrder(liveName, entry.name);
+        } else {
+          await touchSlotOrder(liveName);
+        }
+      }
+      showToast(`Applied “${entry.name}”`);
+      void refreshLibraryChips();
+      return true;
+    }
+
+    if (createState === 'fail') {
+      showToast('Could not open Custom feed', true);
       return false;
     }
+
+    // At YouTube’s feed limit — replace oldest known slot, or ask user to pick.
+    let oldest = await pickOldestSlotChip();
+    if (!oldest) {
+      pendingReplaceEntry = entry;
+      showToast('At feed limit — click a custom feed chip to replace it');
+      return false;
+    }
+
     const previousName = chipLabel(oldest);
-    oldest.click();
-    expandCustomFeedEditor();
-    await sleep(250);
-    // Re-click selected chip to ensure editor opens if collapsed.
-    if (!getFormFields().name && !getFormFields().prompt) {
-      oldest.click();
-      expandCustomFeedEditor();
-      await sleep(250);
+    const opened = await openEditForm(oldest);
+    if (!opened) {
+      pendingReplaceEntry = entry;
+      showToast('Click the custom feed chip you want to replace');
+      return false;
     }
-    const ok = await fillAndSubmit(entry.name, entry.prompt, previousName);
-    if (ok) {
-      showToast(
-        previousName === entry.name
-          ? `Updated “${entry.name}”`
-          : `Replaced “${previousName}” → “${entry.name}”`,
-      );
-    }
-    return ok;
+
+    const ok = await fillPromptAndSubmit(entry.prompt);
+    if (!ok) return false;
+    await upsertLibraryEntry(entry.name, entry.prompt);
+    await touchSlotOrder(entry.name, previousName);
+    await sleep(500);
+    observeSelectedCustomFeed();
+    showToast(`Replaced “${previousName}” → “${entry.name}”`);
+    void refreshLibraryChips();
+    return true;
   } catch (err) {
     console.warn('[QuietTube] applyCustomFeed failed', err);
     showToast('Failed to apply custom feed', true);
@@ -340,7 +395,7 @@ export async function applyCustomFeed(entry: CustomFeedEntry): Promise<boolean> 
   } finally {
     applying = false;
     setCustomFeedLibraryApplying(false);
-    void refreshPanelList();
+    void refreshLibraryChips();
   }
 }
 
@@ -357,32 +412,26 @@ export async function applyCustomFeedById(id: string): Promise<boolean> {
 export async function saveCurrentCustomFeed(): Promise<CustomFeedEntry | null> {
   setCustomFeedLibraryApplying(true);
   try {
-    // Prefer open form; else select a named chip and expand.
-    let values = readFormValues();
-    if (!values?.name && !values?.prompt) {
-      const named = getNamedCustomFeedChips().find(
-        (c) =>
-          c.hasAttribute('selected') || c.classList.contains('iron-selected'),
-      ) ?? getNamedCustomFeedChips()[0];
-      if (!named) {
-        showToast('Select a custom feed chip first', true);
-        return null;
-      }
-      named.click();
-      expandCustomFeedEditor();
-      await sleep(300);
-      values = readFormValues();
-    }
+    observeSelectedCustomFeed();
+    const textarea = getPromptTextarea();
+    let prompt = textarea?.value?.trim() ?? '';
+    const selected = getAllNativeChips().find(
+      (c) => c.hasAttribute('selected') || c.classList.contains('iron-selected'),
+    );
+    let name =
+      selected && !isCreateCustomFeedChip(selected) && chipLabel(selected) !== 'All'
+        ? chipLabel(selected)
+        : '';
 
-    if (!values || (!values.name && !values.prompt)) {
-      showToast('Could not read the current feed prompt', true);
+    if (!prompt) {
+      showToast('Open a custom feed (or the editor) to save its prompt', true);
       return null;
     }
-    if (!values.name) values.name = 'Untitled feed';
-    const entry = await upsertLibraryEntry(values.name, values.prompt);
-    await touchSlotOrder(values.name);
+    if (!name) name = prompt.slice(0, 40) || 'Untitled feed';
+    const entry = await upsertLibraryEntry(name, prompt);
+    await touchSlotOrder(name);
     showToast(`Saved “${entry.name}” to library`);
-    void refreshPanelList();
+    void refreshLibraryChips();
     return entry;
   } finally {
     setCustomFeedLibraryApplying(false);
@@ -394,147 +443,146 @@ function onDocumentClickCapture(e: MouseEvent): void {
   const target = e.target as HTMLElement | null;
   if (!target) return;
 
+  // QuietTube library chip
+  const libChip = target.closest<HTMLElement>(`[${CHIP_ATTR}]`);
+  if (libChip) {
+    e.preventDefault();
+    e.stopPropagation();
+    const id = libChip.getAttribute(CHIP_ATTR);
+    if (id) void applyCustomFeedById(id);
+    return;
+  }
+
+  const nativeChip = target.closest<HTMLElement>('yt-chip-cloud-chip-renderer');
+  if (nativeChip && pendingReplaceEntry && !isCreateCustomFeedChip(nativeChip)) {
+    const label = chipLabel(nativeChip);
+    if (!isReservedChipLabel(label)) {
+      const entry = pendingReplaceEntry;
+      pendingReplaceEntry = null;
+      rememberCustomFeedName(label);
+      e.preventDefault();
+      e.stopPropagation();
+      void (async () => {
+        applying = true;
+        setCustomFeedLibraryApplying(true);
+        try {
+          const opened = await openEditForm(nativeChip);
+          if (!opened) {
+            showToast('Could not open that feed’s editor', true);
+            return;
+          }
+          const ok = await fillPromptAndSubmit(entry.prompt);
+          if (!ok) return;
+          await upsertLibraryEntry(entry.name, entry.prompt);
+          await touchSlotOrder(entry.name, label);
+          showToast(`Replaced “${label}” → “${entry.name}”`);
+          void refreshLibraryChips();
+        } finally {
+          applying = false;
+          setCustomFeedLibraryApplying(false);
+        }
+      })();
+      return;
+    }
+  }
+
+  if (nativeChip && !isCreateCustomFeedChip(nativeChip)) {
+    window.setTimeout(observeSelectedCustomFeed, 250);
+  }
+
   const submit = target.closest(
     '.ytdFeedCustomizationFormViewModelSubmitButtonContainer button, button[aria-label="Update feed"], button[aria-label="Create feed"]',
   );
   if (!submit || applying) return;
 
-  // Capture YouTube create/update into the local library.
-  const values = readFormValues();
-  if (!values || (!values.name && !values.prompt)) return;
-  const name = values.name || 'Untitled feed';
-  const prompt = values.prompt;
-  void (async () => {
-    await upsertLibraryEntry(name, prompt);
-    await touchSlotOrder(name);
-    void refreshPanelList();
-  })();
+  const prompt = getPromptTextarea()?.value?.trim() ?? '';
+  if (!prompt) return;
+  window.setTimeout(() => {
+    observeSelectedCustomFeed();
+    const selected = getAllNativeChips().find(
+      (c) => c.hasAttribute('selected') || c.classList.contains('iron-selected'),
+    );
+    const name =
+      selected && !isCreateCustomFeedChip(selected) && chipLabel(selected) !== 'All'
+        ? chipLabel(selected)
+        : prompt.slice(0, 40) || 'Untitled feed';
+    void (async () => {
+      await upsertLibraryEntry(name, prompt);
+      await touchSlotOrder(name);
+      void refreshLibraryChips();
+    })();
+  }, 400);
 }
 
 function ensureStyle(): void {
-  if (document.getElementById(STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
+  let style = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
+  if (!style) {
+    style = document.createElement('style');
+    style.id = STYLE_ID;
+    (document.head ?? document.documentElement).appendChild(style);
+  }
   style.textContent = `
-#${PANEL_ID} {
-  position: relative;
-  z-index: 3;
+#${CHIPS_HOST_ID} {
+  display: contents;
+}
+.quiettube-library-chip {
   display: inline-flex;
   align-items: center;
-  margin-left: 8px;
-  font-family: "YouTube Sans", "Roboto", Arial, sans-serif;
-  font-size: 13px;
-  color: var(--yt-spec-text-primary, #0f0f0f);
+  flex-shrink: 0;
+  margin: 0 12px 0 0;
+  vertical-align: middle;
 }
-#${PANEL_ID}.quiettube-feed-lib--floating {
+.quiettube-library-chip button {
+  appearance: none;
+  border: 0;
+  margin: 0;
+  cursor: pointer;
+  font-family: "Roboto", "Arial", sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  padding: 0 12px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--yt-spec-text-primary, #0f0f0f);
+  background: var(--yt-spec-badge-chip-background, rgba(0, 0, 0, 0.05));
+  white-space: nowrap;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[dark] .quiettube-library-chip button,
+html[darker-dark-theme] .quiettube-library-chip button {
+  background: var(--yt-spec-badge-chip-background, rgba(255, 255, 255, 0.1));
+  color: var(--yt-spec-text-primary, #f1f1f1);
+}
+.quiettube-library-chip button:hover {
+  background: var(--yt-spec-interactive-hover, rgba(0, 0, 0, 0.1));
+}
+.quiettube-library-chip--live button {
+  box-shadow: inset 0 0 0 1px var(--yt-spec-10-percent-layer, rgba(0, 0, 0, 0.2));
+}
+.quiettube-library-chip--pending button {
+  outline: 2px solid var(--yt-spec-brand-button-background, #065fd4);
+  outline-offset: 1px;
+}
+#${CHIPS_HOST_ID}.quiettube-library-chips--floating {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   position: fixed;
   top: 64px;
   right: 16px;
   z-index: 2200;
-  margin: 0;
-  background: var(--yt-spec-raised-background, #fff);
-  border: 1px solid var(--yt-spec-10-percent-layer, rgba(0,0,0,.1));
-  border-radius: 12px;
-  padding: 4px;
-  box-shadow: 0 2px 8px rgba(0,0,0,.12);
-}
-#${PANEL_ID} .quiettube-feed-lib__toggle {
-  appearance: none;
-  border: 1px solid var(--yt-spec-10-percent-layer, rgba(0,0,0,.1));
-  background: var(--yt-spec-badge-chip-background, rgba(0,0,0,.05));
-  color: inherit;
-  border-radius: 18px;
-  padding: 6px 12px;
-  cursor: pointer;
-  font: inherit;
-  white-space: nowrap;
-}
-#${PANEL_ID} .quiettube-feed-lib__toggle:hover {
-  background: var(--yt-spec-badge-chip-background, rgba(0,0,0,.08));
-}
-#${PANEL_ID} .quiettube-feed-lib__menu {
-  display: none;
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  min-width: 260px;
-  max-width: min(360px, 90vw);
-  max-height: 320px;
-  overflow: auto;
-  background: var(--yt-spec-menu-background, var(--yt-spec-raised-background, #fff));
-  border: 1px solid var(--yt-spec-10-percent-layer, rgba(0,0,0,.1));
-  border-radius: 12px;
-  box-shadow: 0 4px 16px rgba(0,0,0,.18);
+  max-width: min(420px, 90vw);
   padding: 8px;
+  border-radius: 12px;
+  background: var(--yt-spec-raised-background, #fff);
+  border: 1px solid var(--yt-spec-10-percent-layer, rgba(0, 0, 0, 0.1));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
 }
-#${PANEL_ID}.quiettube-feed-lib--open .quiettube-feed-lib__menu {
-  display: block;
-}
-#${PANEL_ID}.quiettube-feed-lib--floating .quiettube-feed-lib__menu {
-  left: auto;
-  right: 0;
-}
-#${PANEL_ID} .quiettube-feed-lib__actions {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-#${PANEL_ID} .quiettube-feed-lib__actions button {
-  appearance: none;
-  border: 0;
-  border-radius: 16px;
-  padding: 6px 10px;
-  cursor: pointer;
-  font: inherit;
-  background: var(--yt-spec-badge-chip-background, rgba(0,0,0,.05));
-  color: inherit;
-}
-#${PANEL_ID} .quiettube-feed-lib__list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-#${PANEL_ID} .quiettube-feed-lib__item {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 6px 4px;
-  border-radius: 8px;
-}
-#${PANEL_ID} .quiettube-feed-lib__item:hover {
-  background: var(--yt-spec-badge-chip-background, rgba(0,0,0,.05));
-}
-#${PANEL_ID} .quiettube-feed-lib__meta {
-  flex: 1;
-  min-width: 0;
-}
-#${PANEL_ID} .quiettube-feed-lib__name {
-  font-weight: 500;
-  line-height: 1.3;
-}
-#${PANEL_ID} .quiettube-feed-lib__prompt {
-  opacity: 0.7;
-  font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-#${PANEL_ID} .quiettube-feed-lib__apply {
-  appearance: none;
-  border: 0;
-  border-radius: 14px;
-  padding: 4px 10px;
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  background: var(--yt-spec-brand-button-background, #065fd4);
-  color: var(--yt-spec-static-brand-white, #fff);
-  flex-shrink: 0;
-}
-#${PANEL_ID} .quiettube-feed-lib__empty {
-  opacity: 0.7;
-  padding: 8px 4px;
-  font-size: 12px;
+#${CHIPS_HOST_ID}.quiettube-library-chips--floating .quiettube-library-chip {
+  margin: 0;
 }
 #${TOAST_ID} {
   position: fixed;
@@ -560,159 +608,83 @@ function ensureStyle(): void {
   background: rgba(176, 0, 32, 0.94);
 }
 `;
-  (document.head ?? document.documentElement).appendChild(style);
 }
 
-function truncate(text: string, max = 72): string {
+function truncate(text: string, max = 28): string {
   const t = text.trim().replace(/\s+/g, ' ');
   if (t.length <= max) return t;
   return `${t.slice(0, max - 1)}…`;
 }
 
-async function refreshPanelList(): Promise<void> {
-  const panel = document.getElementById(PANEL_ID);
-  if (!panel) return;
+function ensureChipsHost(): HTMLElement {
+  let host = document.getElementById(CHIPS_HOST_ID) as HTMLElement | null;
+  if (!host) {
+    host = document.createElement('div');
+    host.id = CHIPS_HOST_ID;
+  }
+  return host;
+}
+
+async function refreshLibraryChips(): Promise<void> {
+  if (!active) return;
   cachedEntries = await loadCustomFeedLibrary();
-  const list = panel.querySelector('.quiettube-feed-lib__list');
-  if (!list) return;
-  list.replaceChildren();
+  const order = await loadCustomFeedSlotOrder();
+  for (const name of order) rememberCustomFeedName(name);
 
-  if (cachedEntries.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'quiettube-feed-lib__empty';
-    empty.textContent = 'No saved feeds yet. Save the current one or add from the popup.';
-    list.append(empty);
-    return;
-  }
+  const host = ensureChipsHost();
+  host.replaceChildren();
 
+  const liveNames = new Set(liveCustomFeedChips().map((c) => chipLabel(c).toLowerCase()));
+
+  // Show library entries that are not currently occupying a YouTube slot,
+  // plus a compact way to re-apply ones that are live.
   for (const entry of cachedEntries) {
-    const row = document.createElement('div');
-    row.className = 'quiettube-feed-lib__item';
+    const wrap = document.createElement('div');
+    wrap.className = 'quiettube-library-chip';
+    wrap.setAttribute(CHIP_ATTR, entry.id);
+    const isLive = liveNames.has(entry.name.trim().toLowerCase());
+    if (isLive) wrap.classList.add('quiettube-library-chip--live');
+    if (pendingReplaceEntry?.id === entry.id) wrap.classList.add('quiettube-library-chip--pending');
 
-    const meta = document.createElement('div');
-    meta.className = 'quiettube-feed-lib__meta';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = truncate(entry.name);
+    btn.title = entry.prompt
+      ? `${entry.name}\n${entry.prompt}`
+      : entry.name;
+    btn.setAttribute('aria-label', `Apply saved feed ${entry.name}`);
 
-    const name = document.createElement('div');
-    name.className = 'quiettube-feed-lib__name';
-    name.textContent = entry.name;
-
-    const prompt = document.createElement('div');
-    prompt.className = 'quiettube-feed-lib__prompt';
-    prompt.textContent = truncate(entry.prompt) || '(empty prompt)';
-    prompt.title = entry.prompt;
-
-    meta.append(name, prompt);
-
-    const applyBtn = document.createElement('button');
-    applyBtn.type = 'button';
-    applyBtn.className = 'quiettube-feed-lib__apply';
-    applyBtn.textContent = 'Apply';
-    applyBtn.addEventListener('click', (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      void applyCustomFeed(entry);
-    });
-
-    row.append(meta, applyBtn);
-    list.append(row);
+    wrap.append(btn);
+    host.append(wrap);
   }
+
+  mountChipsHost(host);
 }
 
-function buildPanel(): HTMLElement {
-  const root = document.createElement('div');
-  root.id = PANEL_ID;
-
-  const toggle = document.createElement('button');
-  toggle.type = 'button';
-  toggle.className = 'quiettube-feed-lib__toggle';
-  toggle.textContent = 'Feed library';
-  toggle.addEventListener('click', (ev) => {
-    ev.preventDefault();
-    ev.stopPropagation();
-    panelOpen = !panelOpen;
-    root.classList.toggle('quiettube-feed-lib--open', panelOpen);
-    if (panelOpen) void refreshPanelList();
-  });
-
-  const menu = document.createElement('div');
-  menu.className = 'quiettube-feed-lib__menu';
-
-  const actions = document.createElement('div');
-  actions.className = 'quiettube-feed-lib__actions';
-
-  const saveBtn = document.createElement('button');
-  saveBtn.type = 'button';
-  saveBtn.textContent = 'Save current';
-  saveBtn.addEventListener('click', (ev) => {
-    ev.preventDefault();
-    ev.stopPropagation();
-    void saveCurrentCustomFeed();
-  });
-
-  actions.append(saveBtn);
-
-  const list = document.createElement('div');
-  list.className = 'quiettube-feed-lib__list';
-
-  menu.append(actions, list);
-  root.append(toggle, menu);
-  return root;
-}
-
-function mountPanel(): void {
+function mountChipsHost(host: HTMLElement): void {
   ensureStyle();
-  let panel = document.getElementById(PANEL_ID) as HTMLElement | null;
-  if (!panel) panel = buildPanel();
-
-  panel.classList.toggle('quiettube-feed-lib--open', panelOpen);
 
   if (chipsHidden) {
-    panel.classList.add('quiettube-feed-lib--floating');
-    if (panel.parentElement !== document.documentElement && panel.parentElement !== document.body) {
-      (document.body ?? document.documentElement).appendChild(panel);
-    } else if (!panel.isConnected) {
-      (document.body ?? document.documentElement).appendChild(panel);
+    host.classList.add('quiettube-library-chips--floating');
+    if (!host.isConnected || host.parentElement === getChipsSelector()) {
+      (document.body ?? document.documentElement).appendChild(host);
     }
     return;
   }
 
-  panel.classList.remove('quiettube-feed-lib--floating');
-  const bar = getChipBar();
-  const chipsWrapper =
-    bar?.querySelector<HTMLElement>('#chips-wrapper') ??
-    bar?.querySelector<HTMLElement>('#chips-content') ??
-    bar;
-  if (!chipsWrapper) {
-    // Chip bar not ready — float until it appears.
-    panel.classList.add('quiettube-feed-lib--floating');
-    if (!panel.isConnected) {
-      (document.body ?? document.documentElement).appendChild(panel);
+  host.classList.remove('quiettube-library-chips--floating');
+  const chips = getChipsSelector();
+  if (!chips) {
+    host.classList.add('quiettube-library-chips--floating');
+    if (!host.isConnected) {
+      (document.body ?? document.documentElement).appendChild(host);
     }
     return;
   }
 
-  if (panel.parentElement !== chipsWrapper) {
-    chipsWrapper.appendChild(panel);
-  }
-}
-
-function ensureMounted(): void {
-  if (!active) return;
-  mountPanel();
-}
-
-function ensureAttachLoop(): void {
-  if (attachTimer !== null) return;
-  attachTimer = window.setInterval(() => {
-    if (!active) return;
-    ensureMounted();
-  }, 1200);
-}
-
-function stopAttachLoop(): void {
-  if (attachTimer !== null) {
-    window.clearInterval(attachTimer);
-    attachTimer = null;
+  // Insert after native chips so they scroll with the chip row.
+  if (host.parentElement !== chips) {
+    chips.appendChild(host);
   }
 }
 
@@ -720,8 +692,24 @@ function scheduleMount(): void {
   if (!active || mountRaf !== null) return;
   mountRaf = window.requestAnimationFrame(() => {
     mountRaf = null;
-    ensureMounted();
+    void refreshLibraryChips();
   });
+}
+
+function ensureAttachLoop(): void {
+  if (attachTimer !== null) return;
+  attachTimer = window.setInterval(() => {
+    if (!active) return;
+    scheduleMount();
+    observeSelectedCustomFeed();
+  }, 1500);
+}
+
+function stopAttachLoop(): void {
+  if (attachTimer !== null) {
+    window.clearInterval(attachTimer);
+    attachTimer = null;
+  }
 }
 
 function ensureObserver(): void {
@@ -743,15 +731,6 @@ function stopObserver(): void {
   }
 }
 
-function onOutsideClick(e: MouseEvent): void {
-  if (!panelOpen) return;
-  const panel = document.getElementById(PANEL_ID);
-  const target = e.target as Node | null;
-  if (panel && target && panel.contains(target)) return;
-  panelOpen = false;
-  panel?.classList.remove('quiettube-feed-lib--open');
-}
-
 function onMessage(
   message: unknown,
   _sender: chrome.runtime.MessageSender,
@@ -759,7 +738,6 @@ function onMessage(
 ): boolean {
   if (!message || typeof message !== 'object') return false;
   const msg = message as { type?: string; id?: string };
-
   if (msg.type === MSG_APPLY && typeof msg.id === 'string') {
     void applyCustomFeedById(msg.id).then((ok) => sendResponse({ ok }));
     return true;
@@ -782,24 +760,26 @@ export function configureCustomFeedLibrary(config: {
     if (!active) {
       active = true;
       document.addEventListener('click', onDocumentClickCapture, true);
-      document.addEventListener('click', onOutsideClick, false);
       chrome.runtime.onMessage.addListener(onMessage);
+      void (async () => {
+        cachedEntries = await loadCustomFeedLibrary();
+        for (const name of await loadCustomFeedSlotOrder()) rememberCustomFeedName(name);
+        for (const e of cachedEntries) rememberCustomFeedName(e.name);
+        scheduleMount();
+      })();
       ensureObserver();
       ensureAttachLoop();
-      void loadCustomFeedLibrary().then((entries) => {
-        cachedEntries = entries;
-      });
+    } else {
+      scheduleMount();
     }
-    ensureMounted();
   } else if (active) {
     active = false;
-    panelOpen = false;
+    pendingReplaceEntry = null;
     document.removeEventListener('click', onDocumentClickCapture, true);
-    document.removeEventListener('click', onOutsideClick, false);
     chrome.runtime.onMessage.removeListener(onMessage);
     stopObserver();
     stopAttachLoop();
-    document.getElementById(PANEL_ID)?.remove();
+    document.getElementById(CHIPS_HOST_ID)?.remove();
     document.getElementById(STYLE_ID)?.remove();
     document.getElementById(TOAST_ID)?.remove();
   }
