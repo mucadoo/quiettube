@@ -98,6 +98,48 @@
   "feature_hideCustomFeedEditor_description": {
     "message": "Comprime per impostazione predefinita il pannello del prompt del feed personalizzato"
   },
+  "feature_customFeedLibrary_label": {
+    "message": "Libreria feed personalizzati"
+  },
+  "feature_customFeedLibrary_description": {
+    "message": "Salva prompt illimitati in locale e scambiali negli slot di YouTube"
+  },
+  "feedLibraryTitle": {
+    "message": "Feed salvati"
+  },
+  "feedLibraryAdd": {
+    "message": "Aggiungi"
+  },
+  "feedLibraryEdit": {
+    "message": "Modifica"
+  },
+  "feedLibraryDelete": {
+    "message": "Elimina"
+  },
+  "feedLibraryApply": {
+    "message": "Applica"
+  },
+  "feedLibraryNamePlaceholder": {
+    "message": "Nome feed"
+  },
+  "feedLibraryPromptPlaceholder": {
+    "message": "Prompt"
+  },
+  "feedLibraryEmpty": {
+    "message": "Nessun feed salvato"
+  },
+  "feedLibrarySave": {
+    "message": "Salva"
+  },
+  "feedLibraryCancel": {
+    "message": "Annulla"
+  },
+  "feedLibraryApplyNeedYoutube": {
+    "message": "Apri una scheda YouTube per applicare"
+  },
+  "feedLibraryApplySent": {
+    "message": "Applicazione su YouTube…"
+  },
   "feature_mixes_label": {
     "message": "Nascondi Mix e playlist"
   },

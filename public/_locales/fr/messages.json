@@ -98,6 +98,48 @@
   "feature_hideCustomFeedEditor_description": {
     "message": "Réduit par défaut le panneau d'invite du fil personnalisé"
   },
+  "feature_customFeedLibrary_label": {
+    "message": "Bibliothèque de fils personnalisés"
+  },
+  "feature_customFeedLibrary_description": {
+    "message": "Enregistrez des invites illimitées en local et permutez-les dans les emplacements YouTube"
+  },
+  "feedLibraryTitle": {
+    "message": "Fils enregistrés"
+  },
+  "feedLibraryAdd": {
+    "message": "Ajouter"
+  },
+  "feedLibraryEdit": {
+    "message": "Modifier"
+  },
+  "feedLibraryDelete": {
+    "message": "Supprimer"
+  },
+  "feedLibraryApply": {
+    "message": "Appliquer"
+  },
+  "feedLibraryNamePlaceholder": {
+    "message": "Nom du fil"
+  },
+  "feedLibraryPromptPlaceholder": {
+    "message": "Invite"
+  },
+  "feedLibraryEmpty": {
+    "message": "Aucun fil enregistré"
+  },
+  "feedLibrarySave": {
+    "message": "Enregistrer"
+  },
+  "feedLibraryCancel": {
+    "message": "Annuler"
+  },
+  "feedLibraryApplyNeedYoutube": {
+    "message": "Ouvrez un onglet YouTube pour appliquer"
+  },
+  "feedLibraryApplySent": {
+    "message": "Application sur YouTube…"
+  },
   "feature_mixes_label": {
     "message": "Masquer les Mix et playlists"
   },

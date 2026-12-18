@@ -3,6 +3,7 @@ import { HIDE_SELECTORS, VISUAL_RULES } from './selectors';
 import { configureSpeedControl } from './speedControl';
 import { configurePlayerShortcuts } from './shortcuts';
 import { configureCustomFeedEditor } from './customFeedEditor';
+import { configureCustomFeedLibrary } from './customFeedLibrary';
 import { configurePlayerOverlays } from './playerOverlays';
 import { configureGridGhosts } from './gridGhosts';
 // Declutter-style gated CSS (html.quiettube-hide-*); CRXJS injects as content CSS.
@@ -285,6 +286,10 @@ function applySettings(settings: Settings): void {
     enabled: settings.enabled,
     hideChips: settings.enabled && settings.chips,
     hideByDefault: settings.enabled && settings.hideCustomFeedEditor,
+  });
+  configureCustomFeedLibrary({
+    enabled: settings.enabled && settings.customFeedLibrary,
+    chipsHidden: settings.enabled && settings.chips,
   });
   configurePlayerOverlays({
     endscreen: settings.enabled && settings.endscreen,

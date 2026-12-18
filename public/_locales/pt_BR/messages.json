@@ -98,6 +98,48 @@
   "feature_hideCustomFeedEditor_description": {
     "message": "Recolhe o painel de prompt do feed personalizado por padrão"
   },
+  "feature_customFeedLibrary_label": {
+    "message": "Biblioteca de feeds personalizados"
+  },
+  "feature_customFeedLibrary_description": {
+    "message": "Salve prompts ilimitados localmente e troque-os nas vagas do YouTube"
+  },
+  "feedLibraryTitle": {
+    "message": "Feeds salvos"
+  },
+  "feedLibraryAdd": {
+    "message": "Adicionar"
+  },
+  "feedLibraryEdit": {
+    "message": "Editar"
+  },
+  "feedLibraryDelete": {
+    "message": "Excluir"
+  },
+  "feedLibraryApply": {
+    "message": "Aplicar"
+  },
+  "feedLibraryNamePlaceholder": {
+    "message": "Nome do feed"
+  },
+  "feedLibraryPromptPlaceholder": {
+    "message": "Prompt"
+  },
+  "feedLibraryEmpty": {
+    "message": "Nenhum feed salvo ainda"
+  },
+  "feedLibrarySave": {
+    "message": "Salvar"
+  },
+  "feedLibraryCancel": {
+    "message": "Cancelar"
+  },
+  "feedLibraryApplyNeedYoutube": {
+    "message": "Abra uma aba do YouTube para aplicar"
+  },
+  "feedLibraryApplySent": {
+    "message": "Aplicando no YouTube…"
+  },
   "feature_mixes_label": {
     "message": "Ocultar Mixes e playlists"
   },

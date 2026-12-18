@@ -98,6 +98,48 @@
   "feature_hideCustomFeedEditor_description": {
     "message": "Contrae el panel de prompt del feed personalizado por defecto"
   },
+  "feature_customFeedLibrary_label": {
+    "message": "Biblioteca de feeds personalizados"
+  },
+  "feature_customFeedLibrary_description": {
+    "message": "Guarda prompts ilimitados en local y cámbialos en las ranuras de YouTube"
+  },
+  "feedLibraryTitle": {
+    "message": "Feeds guardados"
+  },
+  "feedLibraryAdd": {
+    "message": "Añadir"
+  },
+  "feedLibraryEdit": {
+    "message": "Editar"
+  },
+  "feedLibraryDelete": {
+    "message": "Eliminar"
+  },
+  "feedLibraryApply": {
+    "message": "Aplicar"
+  },
+  "feedLibraryNamePlaceholder": {
+    "message": "Nombre del feed"
+  },
+  "feedLibraryPromptPlaceholder": {
+    "message": "Prompt"
+  },
+  "feedLibraryEmpty": {
+    "message": "Aún no hay feeds guardados"
+  },
+  "feedLibrarySave": {
+    "message": "Guardar"
+  },
+  "feedLibraryCancel": {
+    "message": "Cancelar"
+  },
+  "feedLibraryApplyNeedYoutube": {
+    "message": "Abre una pestaña de YouTube para aplicar"
+  },
+  "feedLibraryApplySent": {
+    "message": "Aplicando en YouTube…"
+  },
   "feature_mixes_label": {
     "message": "Ocultar Mixes y playlists"
   },

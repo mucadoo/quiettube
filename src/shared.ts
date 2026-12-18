@@ -36,6 +36,11 @@ export const FEATURES = {
     description: 'Collapse the custom feed prompt panel by default',
     category: 'feed',
   },
+  customFeedLibrary: {
+    label: 'Custom feed library',
+    description: 'Save unlimited feed prompts locally and swap them into YouTube’s slots',
+    category: 'feed',
+  },
   mixes: {
     label: 'Hide Mixes & playlists',
     description: 'Hide auto-generated Mixes in feeds and sidebars',
@@ -253,6 +258,17 @@ export type ShortcutSettingsKey = (typeof SHORTCUT_ACTIONS)[ShortcutAction]['set
 export type UiTheme = 'system' | 'light' | 'dark';
 export type PopupSize = 'compact' | 'comfortable' | 'roomy';
 
+/** Local-only custom feed prompts (chrome.storage.local). */
+export interface CustomFeedEntry {
+  id: string;
+  name: string;
+  prompt: string;
+  updatedAt: number;
+}
+
+export const CUSTOM_FEED_LIBRARY_KEY = 'customFeedLibrary';
+export const CUSTOM_FEED_SLOT_ORDER_KEY = 'customFeedSlotOrder';
+
 export type Settings = Record<Feature, boolean> & {
   enabled: boolean;
   /** Empty until first launch; then a concrete locale (en, pt_BR, es, it, fr). */
@@ -296,6 +312,7 @@ export const DEFAULT_SETTINGS: Settings = {
   shorts: false,
   chips: false,
   hideCustomFeedEditor: false,
+  customFeedLibrary: false,
   mixes: false,
   sponsored: false,
   featuredShelves: false,
@@ -414,4 +431,37 @@ export async function loadSettings(): Promise<Settings> {
   const settings = { ...DEFAULT_SETTINGS, ...stored } as Settings;
   settings.uiLanguage = await ensureUiLanguage(settings.uiLanguage);
   return settings;
+}
+
+export async function loadCustomFeedLibrary(): Promise<CustomFeedEntry[]> {
+  const stored = await chrome.storage.local.get(CUSTOM_FEED_LIBRARY_KEY);
+  const raw = stored[CUSTOM_FEED_LIBRARY_KEY];
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (e): e is CustomFeedEntry =>
+      Boolean(e) &&
+      typeof e === 'object' &&
+      typeof (e as CustomFeedEntry).id === 'string' &&
+      typeof (e as CustomFeedEntry).name === 'string' &&
+      typeof (e as CustomFeedEntry).prompt === 'string',
+  );
+}
+
+export async function saveCustomFeedLibrary(entries: CustomFeedEntry[]): Promise<void> {
+  await chrome.storage.local.set({ [CUSTOM_FEED_LIBRARY_KEY]: entries });
+}
+
+export async function loadCustomFeedSlotOrder(): Promise<string[]> {
+  const stored = await chrome.storage.local.get(CUSTOM_FEED_SLOT_ORDER_KEY);
+  const raw = stored[CUSTOM_FEED_SLOT_ORDER_KEY];
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((n): n is string => typeof n === 'string' && n.length > 0);
+}
+
+export async function saveCustomFeedSlotOrder(names: string[]): Promise<void> {
+  await chrome.storage.local.set({ [CUSTOM_FEED_SLOT_ORDER_KEY]: names });
+}
+
+export function newCustomFeedId(): string {
+  return `cf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }

@@ -14,6 +14,8 @@ let hideByDefault = false;
 let userCollapsed = false;
 /** User explicitly opened create/edit; don't auto-hide until they leave/collapse. */
 let allowExpand = false;
+/** QuietTube library automation is filling the form — keep composer open. */
+let libraryApplying = false;
 let observer: MutationObserver | null = null;
 let applying = false;
 let attachTimer: number | null = null;
@@ -77,7 +79,7 @@ function hasCustomFeedEditor(): boolean {
 
 /** Create composer or user-requested edit — must stay visible. */
 function isComposerProtected(): boolean {
-  if (allowExpand) return true;
+  if (libraryApplying || allowExpand) return true;
   if (!hasCustomFeedEditor()) return false;
   // Form is open but no named feed chip is selected → creating a new feed.
   if (!getSelectedNamedCustomFeedChip()) return true;
@@ -217,10 +219,16 @@ function collapseCustomFeedEditor(force = false): boolean {
   return true;
 }
 
-function expandCustomFeedEditor(): void {
+export function expandCustomFeedEditor(): void {
   allowExpand = true;
   userCollapsed = false;
   applyCollapsedLayout();
+}
+
+/** Keep the editor open while the custom-feed library fills/submits the form. */
+export function setCustomFeedLibraryApplying(active: boolean): void {
+  libraryApplying = active;
+  if (active) expandCustomFeedEditor();
 }
 
 /** Auto-hide only for an already-saved custom feed, never while creating. */

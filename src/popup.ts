@@ -1,13 +1,18 @@
 import {
+  CUSTOM_FEED_LIBRARY_KEY,
   DEFAULT_SETTINGS,
   FEATURE_KEYS,
   FEATURES,
+  loadCustomFeedLibrary,
+  newCustomFeedId,
+  saveCustomFeedLibrary,
   SHORTCUT_ACTIONS,
   SHORTCUT_ACTION_KEYS,
   formatShortcutLabel,
   loadSettings,
   serializeShortcut,
   type Category,
+  type CustomFeedEntry,
   type PopupSize,
   type Settings,
   type ShortcutAction,
@@ -35,6 +40,10 @@ let previousMode: Exclude<Mode, 'settings'> = 'features';
 let activeCategory: 'all' | Category = 'all';
 let searchQuery = '';
 let listeningFor: ShortcutAction | null = null;
+let feedLibrary: CustomFeedEntry[] = [];
+let feedLibraryEditingId: string | null = null;
+let feedLibraryAdding = false;
+let feedLibraryStatus = '';
 
 const listEl = document.getElementById('list') as HTMLElement;
 const tabsEl = document.getElementById('tabs') as HTMLElement;
@@ -220,6 +229,7 @@ function appendFeatureToggle(key: (typeof FEATURE_KEYS)[number]): void {
   input.addEventListener('change', () => {
     currentSettings[key] = input.checked;
     void chrome.storage.sync.set({ [key]: input.checked });
+    if (key === 'customFeedLibrary') render();
   });
 
   const track = document.createElement('span');
@@ -280,6 +290,216 @@ function shouldShowItemsPerRow(query: string): boolean {
   return haystack.includes(query) || 'items per row'.includes(query) || 'grid'.includes(query);
 }
 
+function shouldShowFeedLibrary(query: string): boolean {
+  if (!currentSettings.customFeedLibrary) return false;
+  if (activeCategory !== 'all' && activeCategory !== 'feed') return false;
+  if (!query) return true;
+  const haystack = `${t('feedLibraryTitle')} ${t('feature_customFeedLibrary_label')}`.toLowerCase();
+  return haystack.includes(query) || 'custom feed'.includes(query) || 'library'.includes(query);
+}
+
+function truncatePrompt(text: string, max = 80): string {
+  const cleaned = text.trim().replace(/\s+/g, ' ');
+  if (cleaned.length <= max) return cleaned;
+  return `${cleaned.slice(0, max - 1)}…`;
+}
+
+async function persistFeedLibrary(next: CustomFeedEntry[]): Promise<void> {
+  feedLibrary = next;
+  await saveCustomFeedLibrary(next);
+}
+
+async function applyFeedOnYoutube(id: string): Promise<void> {
+  const tabs = await chrome.tabs.query({ url: ['*://*.youtube.com/*', '*://youtube.com/*'] });
+  const active = tabs.find((tab) => tab.active && tab.id != null) ?? tabs.find((tab) => tab.id != null);
+  if (!active?.id) {
+    feedLibraryStatus = t('feedLibraryApplyNeedYoutube');
+    render();
+    return;
+  }
+  feedLibraryStatus = t('feedLibraryApplySent');
+  render();
+  try {
+    await chrome.tabs.sendMessage(active.id, { type: 'quiettube.applyCustomFeed', id });
+  } catch {
+    feedLibraryStatus = t('feedLibraryApplyNeedYoutube');
+    render();
+  }
+}
+
+function appendFeedLibraryEditor(
+  host: HTMLElement,
+  initial: { name: string; prompt: string },
+  onSave: (name: string, prompt: string) => void,
+  onCancel: () => void,
+): void {
+  const form = document.createElement('div');
+  form.className = 'feed-library__form';
+
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.placeholder = t('feedLibraryNamePlaceholder');
+  nameInput.value = initial.name;
+
+  const promptInput = document.createElement('textarea');
+  promptInput.placeholder = t('feedLibraryPromptPlaceholder');
+  promptInput.value = initial.prompt;
+
+  const actions = document.createElement('div');
+  actions.className = 'feed-library__actions';
+
+  const saveBtn = document.createElement('button');
+  saveBtn.type = 'button';
+  saveBtn.className = 'feed-library__btn feed-library__btn--primary';
+  saveBtn.textContent = t('feedLibrarySave');
+  saveBtn.addEventListener('click', () => {
+    const name = nameInput.value.trim() || 'Untitled feed';
+    const prompt = promptInput.value.trim();
+    onSave(name, prompt);
+  });
+
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'feed-library__btn';
+  cancelBtn.textContent = t('feedLibraryCancel');
+  cancelBtn.addEventListener('click', onCancel);
+
+  actions.append(saveBtn, cancelBtn);
+  form.append(nameInput, promptInput, actions);
+  host.append(form);
+}
+
+function appendFeedLibrarySection(): void {
+  const section = document.createElement('div');
+  section.className = 'feed-library';
+
+  const header = document.createElement('div');
+  header.className = 'feed-library__header';
+
+  const title = document.createElement('div');
+  title.className = 'feed-library__title';
+  title.textContent = t('feedLibraryTitle');
+
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button';
+  addBtn.className = 'feed-library__btn feed-library__btn--primary';
+  addBtn.textContent = t('feedLibraryAdd');
+  addBtn.addEventListener('click', () => {
+    feedLibraryAdding = true;
+    feedLibraryEditingId = null;
+    feedLibraryStatus = '';
+    render();
+  });
+
+  header.append(title, addBtn);
+  section.append(header);
+
+  if (feedLibraryStatus) {
+    const status = document.createElement('div');
+    status.className = 'feed-library__status';
+    status.textContent = feedLibraryStatus;
+    section.append(status);
+  }
+
+  if (feedLibraryAdding) {
+    appendFeedLibraryEditor(
+      section,
+      { name: '', prompt: '' },
+      (name, prompt) => {
+        const entry: CustomFeedEntry = {
+          id: newCustomFeedId(),
+          name,
+          prompt,
+          updatedAt: Date.now(),
+        };
+        feedLibraryAdding = false;
+        void persistFeedLibrary([entry, ...feedLibrary]).then(render);
+      },
+      () => {
+        feedLibraryAdding = false;
+        render();
+      },
+    );
+  }
+
+  if (feedLibrary.length === 0 && !feedLibraryAdding) {
+    const empty = document.createElement('div');
+    empty.className = 'feed-library__empty';
+    empty.textContent = t('feedLibraryEmpty');
+    section.append(empty);
+  }
+
+  for (const entry of feedLibrary) {
+    const item = document.createElement('div');
+    item.className = 'feed-library__item';
+
+    if (feedLibraryEditingId === entry.id) {
+      appendFeedLibraryEditor(
+        item,
+        { name: entry.name, prompt: entry.prompt },
+        (name, prompt) => {
+          feedLibraryEditingId = null;
+          const next = feedLibrary.map((e) =>
+            e.id === entry.id ? { ...e, name, prompt, updatedAt: Date.now() } : e,
+          );
+          void persistFeedLibrary(next).then(render);
+        },
+        () => {
+          feedLibraryEditingId = null;
+          render();
+        },
+      );
+      section.append(item);
+      continue;
+    }
+
+    const name = document.createElement('div');
+    name.className = 'feed-library__name';
+    name.textContent = entry.name;
+
+    const prompt = document.createElement('div');
+    prompt.className = 'feed-library__prompt';
+    prompt.textContent = truncatePrompt(entry.prompt) || '—';
+    prompt.title = entry.prompt;
+
+    const actions = document.createElement('div');
+    actions.className = 'feed-library__actions';
+
+    const applyBtn = document.createElement('button');
+    applyBtn.type = 'button';
+    applyBtn.className = 'feed-library__btn feed-library__btn--primary';
+    applyBtn.textContent = t('feedLibraryApply');
+    applyBtn.addEventListener('click', () => {
+      void applyFeedOnYoutube(entry.id);
+    });
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'feed-library__btn';
+    editBtn.textContent = t('feedLibraryEdit');
+    editBtn.addEventListener('click', () => {
+      feedLibraryEditingId = entry.id;
+      feedLibraryAdding = false;
+      feedLibraryStatus = '';
+      render();
+    });
+
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'feed-library__btn feed-library__btn--danger';
+    deleteBtn.textContent = t('feedLibraryDelete');
+    deleteBtn.addEventListener('click', () => {
+      void persistFeedLibrary(feedLibrary.filter((e) => e.id !== entry.id)).then(render);
+    });
+
+    actions.append(applyBtn, editBtn, deleteBtn);
+    item.append(name, prompt, actions);
+    section.append(item);
+  }
+
+  listEl.append(section);
+}
+
 function renderFeatures(): void {
   const query = searchQuery.trim().toLowerCase();
   const matching = FEATURE_KEYS.filter((key) => {
@@ -292,8 +512,9 @@ function renderFeatures(): void {
   });
 
   const showItemsPerRow = shouldShowItemsPerRow(query);
+  const showFeedLibrary = shouldShowFeedLibrary(query);
 
-  if (matching.length === 0 && !showItemsPerRow) {
+  if (matching.length === 0 && !showItemsPerRow && !showFeedLibrary) {
     const empty = document.createElement('div');
     empty.className = 'empty';
     empty.textContent = t('noMatchingOptions');
@@ -316,6 +537,10 @@ function renderFeatures(): void {
 
   if (showItemsPerRow && !insertedItemsPerRow) {
     appendItemsPerRowRow();
+  }
+
+  if (showFeedLibrary) {
+    appendFeedLibrarySection();
   }
 }
 
@@ -426,8 +651,24 @@ function mountSelects(): void {
 
 async function init(): Promise<void> {
   currentSettings = await loadSettings();
+  feedLibrary = await loadCustomFeedLibrary();
   applyChromeAppearance();
   mountSelects();
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes[CUSTOM_FEED_LIBRARY_KEY]) {
+      void loadCustomFeedLibrary().then((entries) => {
+        feedLibrary = entries;
+        if (mode === 'features') render();
+      });
+    }
+    if (area === 'sync') {
+      void loadSettings().then((settings) => {
+        currentSettings = settings;
+        if (mode === 'features') render();
+      });
+    }
+  });
 
   modeBarEl.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
