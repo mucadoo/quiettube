@@ -416,6 +416,99 @@ async function syncFromPageDataSilent(): Promise<void> {
   if (order.length) await saveCustomFeedSlotOrder(order);
 }
 
+const FEED_BRIDGE_ID = 'quiettube-page-feed-bridge';
+const FEED_BRIDGE_SOURCE = 'quiettube-feed-bridge';
+let bridgeListening = false;
+let bridgeSyncRequested = false;
+
+function ensureFeedBridgeScript(): void {
+  if (document.getElementById(FEED_BRIDGE_ID)) return;
+  const script = document.createElement('script');
+  script.id = FEED_BRIDGE_ID;
+  script.src = chrome.runtime.getURL('pageFeedBridge.js');
+  script.async = false;
+  (document.head ?? document.documentElement).appendChild(script);
+}
+
+function requestFeedBridgeSync(): void {
+  ensureFeedBridgeScript();
+  bridgeSyncRequested = true;
+  window.postMessage({ source: 'quiettube-feed-bridge-request', type: 'sync' }, '*');
+  // Chip-bar polymer data is often late — retry a few times.
+  window.setTimeout(() => {
+    if (!active) return;
+    window.postMessage({ source: 'quiettube-feed-bridge-request', type: 'sync' }, '*');
+  }, 2500);
+  window.setTimeout(() => {
+    if (!active) return;
+    window.postMessage({ source: 'quiettube-feed-bridge-request', type: 'sync' }, '*');
+  }, 6000);
+}
+
+async function ingestBridgeFeed(name: string, prompt: string): Promise<void> {
+  const trimmedName = name.trim();
+  const trimmedPrompt = prompt.trim();
+  if (!trimmedName && !trimmedPrompt) return;
+  const finalName = trimmedName || trimmedPrompt.slice(0, 40) || 'Untitled feed';
+  rememberCustomFeedName(finalName);
+  const existing = cachedEntries.find(
+    (e) => e.name.trim().toLowerCase() === finalName.toLowerCase(),
+  );
+  if (!existing || (trimmedPrompt && existing.prompt !== trimmedPrompt)) {
+    await upsertLibraryEntry(finalName, trimmedPrompt || existing?.prompt || '');
+  }
+  await touchSlotOrder(finalName);
+  void refreshLibraryChips();
+}
+
+function onBridgeMessage(event: MessageEvent): void {
+  if (event.source !== window) return;
+  const data = event.data as {
+    source?: string;
+    type?: string;
+    name?: string;
+    prompt?: string;
+    feeds?: Array<{ name?: string; prompt?: string }>;
+    status?: string;
+    count?: number;
+  } | null;
+  if (!data || data.source !== FEED_BRIDGE_SOURCE) return;
+
+  if (data.type === 'ready') {
+    if (bridgeSyncRequested || active) requestFeedBridgeSync();
+    return;
+  }
+
+  if (data.type === 'feed' && (data.name || data.prompt)) {
+    void ingestBridgeFeed(data.name || '', data.prompt || '');
+    return;
+  }
+
+  if (data.type === 'feeds' && Array.isArray(data.feeds)) {
+    void (async () => {
+      for (const feed of data.feeds!) {
+        await ingestBridgeFeed(feed.name || '', feed.prompt || '');
+      }
+      scheduleMount();
+    })();
+    return;
+  }
+
+  if (data.type === 'sync-status' && data.status === 'done' && (data.count ?? 0) > 0) {
+    showToast(
+      data.count === 1
+        ? 'Synced 1 custom feed in the background'
+        : `Synced ${data.count} custom feeds in the background`,
+    );
+  }
+}
+
+function ensureBridgeListener(): void {
+  if (bridgeListening) return;
+  bridgeListening = true;
+  window.addEventListener('message', onBridgeMessage);
+}
+
 /** Load library from storage + silent page data. Never clicks chips. */
 async function hydrateLibraryState(): Promise<void> {
   cachedEntries = await loadCustomFeedLibrary();
@@ -442,8 +535,11 @@ async function hydrateLibraryState(): Promise<void> {
 
 async function bootstrapLibrary(): Promise<void> {
   if (!active) return;
+  ensureBridgeListener();
+  ensureFeedBridgeScript();
   await hydrateLibraryState();
   scheduleMount();
+  requestFeedBridgeSync();
 }
 
 async function autoSwapCreateAtLimit(): Promise<void> {
@@ -1083,6 +1179,7 @@ export function configureCustomFeedLibrary(config: {
   } else if (active) {
     active = false;
     pendingReplaceEntry = null;
+    bridgeSyncRequested = false;
     document.removeEventListener('click', onDocumentClickCapture, true);
     chrome.runtime.onMessage.removeListener(onMessage);
     stopObserver();
@@ -1090,5 +1187,6 @@ export function configureCustomFeedLibrary(config: {
     document.getElementById(CHIPS_HOST_ID)?.remove();
     document.getElementById(STYLE_ID)?.remove();
     document.getElementById(TOAST_ID)?.remove();
+    document.getElementById(FEED_BRIDGE_ID)?.remove();
   }
 }
