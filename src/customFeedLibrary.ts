@@ -845,14 +845,8 @@ async function replaceSlotWithPrompt(
   previousName: string,
   prompt: string,
 ): Promise<boolean> {
-  const ok = await requestBridgeReplace(previousName, prompt);
-  if (ok) return true;
-  // DOM fallback if the page bridge fails.
-  const chip = findNativeChipByName(previousName);
-  if (!chip) return false;
-  const opened = await openEditForm(chip);
-  if (!opened) return false;
-  return fillPromptAndSubmit(prompt);
+  // Silent Innertube path in pageFeedBridge (same idea as startup sync).
+  return requestBridgeReplace(previousName, prompt);
 }
 
 /** Apply a saved library feed into a YouTube slot (update in place, create, or replace oldest). */
@@ -870,7 +864,7 @@ export async function applyCustomFeed(entry: CustomFeedEntry): Promise<boolean> 
   autoSwapping = true;
   pendingReplaceEntry = null;
   setCustomFeedLibraryApplying(true);
-  showToast(`Applying “${entry.name}”…`);
+  showToast(`Applying “${entry.name}” in the background…`);
   try {
     // Home chip bar can lag behind SPA navigation.
     const barReady = await waitFor(() => Boolean(getChipBar() && getChipsSelector()), 8000);
@@ -890,10 +884,10 @@ export async function applyCustomFeed(entry: CustomFeedEntry): Promise<boolean> 
       (knownCustomFeedNames.has(entry.name) ||
         liveCustomFeedChips().some((c) => c === existing))
     ) {
-      showToast(`Updating “${entry.name}”…`);
+      showToast(`Updating “${entry.name}” in the background…`);
       const ok = await replaceSlotWithPrompt(entry.name, entry.prompt);
       if (!ok) {
-        showToast('Could not update that feed', true);
+        showToast('Could not update that feed in the background', true);
         return false;
       }
       await upsertLibraryEntry(entry.name, entry.prompt);
@@ -906,8 +900,7 @@ export async function applyCustomFeed(entry: CustomFeedEntry): Promise<boolean> 
     let atLimit = slots >= 3 || hasFeedLimitBanner();
 
     if (!atLimit) {
-      // Under the limit: create via YouTube’s create chip in page world.
-      showToast(`Creating “${entry.name}”…`);
+      showToast(`Creating “${entry.name}” in the background…`);
       const created = await requestBridgeCreate(entry.prompt, entry.name);
       if (created) {
         await upsertLibraryEntry(entry.name, entry.prompt);
@@ -928,10 +921,10 @@ export async function applyCustomFeed(entry: CustomFeedEntry): Promise<boolean> 
     }
     const previousName = chipLabel(oldest);
     rememberCustomFeedName(previousName);
-    showToast(`Replacing “${previousName}” with “${entry.name}”…`);
+    showToast(`Replacing “${previousName}” with “${entry.name}” in the background…`);
     const ok = await replaceSlotWithPrompt(previousName, entry.prompt);
     if (!ok) {
-      showToast('Replace failed — try opening that feed once, then retry', true);
+      showToast('Background replace failed — open that feed once so QuietTube can sync it, then retry', true);
       return false;
     }
     await upsertLibraryEntry(entry.name, entry.prompt);

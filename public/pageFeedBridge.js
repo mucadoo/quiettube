@@ -278,6 +278,398 @@
     return res.json();
   }
 
+
+  async function sha1Hex(message) {
+    var buf = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(message));
+    return Array.from(new Uint8Array(buf))
+      .map(function (b) {
+        return b.toString(16).padStart(2, '0');
+      })
+      .join('');
+  }
+
+  async function authHeaders() {
+    var headers = clientHeaders();
+    try {
+      var cookies = document.cookie || '';
+      var m = cookies.match(/(?:^|;\s*)SAPISID=([^;]+)/);
+      if (!m) m = cookies.match(/(?:^|;\s*)__Secure-3PAPISID=([^;]+)/);
+      if (m && m[1]) {
+        var ts = Math.floor(Date.now() / 1000);
+        var origin = 'https://www.youtube.com';
+        var hash = await sha1Hex(ts + ' ' + m[1] + ' ' + origin);
+        headers.Authorization = 'SAPISIDHASH ' + ts + '_' + hash;
+        headers['X-Origin'] = origin;
+      }
+    } catch (_) {}
+    return headers;
+  }
+
+  async function innertubePost(apiUrl, bodyFields) {
+    var apiKey = ytcfgGet('INNERTUBE_API_KEY');
+    var path = apiUrl || '/youtubei/v1/browse';
+    if (path.indexOf('http') === 0) {
+      try {
+        path = new URL(path).pathname;
+      } catch (_) {}
+    }
+    if (path.charAt(0) !== '/') path = '/' + path;
+    var url =
+      path +
+      (path.indexOf('?') >= 0 ? '&' : '?') +
+      'prettyPrint=false' +
+      (apiKey ? '&key=' + encodeURIComponent(apiKey) : '');
+    var body = Object.assign({ context: clientContext() }, bodyFields || {});
+    var res = await fetch(url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: await authHeaders(),
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      post({
+        type: 'replace-status',
+        status: 'post-http-error',
+        statusCode: res.status,
+        apiUrl: path,
+      });
+      return null;
+    }
+    try {
+      return await res.json();
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function findRendererByLabel(label) {
+    var data = readChipBarData();
+    var renderers = collectChipRenderers(data);
+    var needle = String(label || '')
+      .trim()
+      .toLowerCase();
+    for (var i = 0; i < renderers.length; i++) {
+      if (rendererLabel(renderers[i]).toLowerCase() === needle) return renderers[i];
+    }
+    return null;
+  }
+
+  function findCreateRenderer(renderers) {
+    for (var i = 0; i < renderers.length; i++) {
+      var label = rendererLabel(renderers[i]);
+      if (label === 'Custom feed' || /^custom\s*feed$/i.test(label)) return renderers[i];
+    }
+    return null;
+  }
+
+  function collectInnertubeCommands(root) {
+    var out = [];
+    function walk(v, depth, path) {
+      if (v == null || depth > 14) return;
+      if (Array.isArray(v)) {
+        for (var i = 0; i < v.length; i++) walk(v[i], depth + 1, path + '[]');
+        return;
+      }
+      if (typeof v !== 'object') return;
+      if (v.innertubeCommand) {
+        out.push({ command: v.innertubeCommand, path: path + '.innertubeCommand' });
+      }
+      if (
+        v.command &&
+        typeof v.command === 'object' &&
+        (v.command.commandMetadata ||
+          Object.keys(v.command).some(function (k) {
+            return /Endpoint$/.test(k) || k === 'continuationCommand';
+          }))
+      ) {
+        out.push({ command: v.command, path: path + '.command' });
+      }
+      if (v.commandMetadata && v.commandMetadata.webCommandMetadata && v.commandMetadata.webCommandMetadata.apiUrl) {
+        out.push({ command: v, path: path });
+      }
+      var keys = Object.keys(v);
+      for (var k = 0; k < keys.length; k++) {
+        var key = keys[k];
+        if (key === 'innertubeCommand' || key === 'command') continue;
+        walk(v[key], depth + 1, path + '.' + key);
+      }
+    }
+    walk(root, 0, 'root');
+    return out;
+  }
+
+  function scoreSubmitCommand(entry) {
+    var score = 0;
+    var p = String(entry.path || '').toLowerCase();
+    if (p.indexOf('submit') !== -1) score += 12;
+    if (p.indexOf('update') !== -1) score += 10;
+    if (p.indexOf('create') !== -1) score += 8;
+    if (p.indexOf('ontap') !== -1) score += 4;
+    if (p.indexOf('button') !== -1) score += 2;
+    var blob = '';
+    try {
+      blob = JSON.stringify(entry.command).toLowerCase();
+    } catch (_) {}
+    if (blob.indexOf('feedcustom') !== -1) score += 6;
+    if (blob.indexOf('prompt') !== -1) score += 5;
+    if (blob.indexOf('formdata') !== -1) score += 4;
+    if (blob.indexOf('/youtubei/v1/') !== -1) score += 2;
+    return score;
+  }
+
+  function pickSubmitCommand(formModel, preferCreate) {
+    var commands = collectInnertubeCommands(formModel || {});
+    if (!commands.length) return null;
+    var best = null;
+    var bestScore = 0;
+    for (var i = 0; i < commands.length; i++) {
+      var s = scoreSubmitCommand(commands[i]);
+      if (preferCreate && String(commands[i].path || '').toLowerCase().indexOf('create') !== -1) s += 5;
+      if (!preferCreate && String(commands[i].path || '').toLowerCase().indexOf('update') !== -1) s += 5;
+      if (s > bestScore) {
+        bestScore = s;
+        best = commands[i].command;
+      }
+    }
+    return bestScore > 0 ? best : commands[0].command;
+  }
+
+  function injectPromptIntoObject(node, newPrompt, oldPrompt, depth) {
+    if (node == null || depth > 14) return false;
+    var changed = false;
+    if (Array.isArray(node)) {
+      for (var i = 0; i < node.length; i++) {
+        if (injectPromptIntoObject(node[i], newPrompt, oldPrompt, depth + 1)) changed = true;
+      }
+      return changed;
+    }
+    if (typeof node !== 'object') return false;
+    var keys = Object.keys(node);
+    for (var k = 0; k < keys.length; k++) {
+      var key = keys[k];
+      var val = node[key];
+      if (typeof val === 'string') {
+        var lk = key.toLowerCase();
+        if (
+          lk === 'prompt' ||
+          lk === 'prompttext' ||
+          lk === 'userprompt' ||
+          lk === 'feedprompt' ||
+          lk === 'query' ||
+          lk === 'text' ||
+          lk === 'value'
+        ) {
+          if (val !== newPrompt && (val === oldPrompt || val.trim() || lk === 'query' || lk.indexOf('prompt') !== -1)) {
+            // Don't blow away unrelated short values like "Update"
+            if (lk === 'value' && val.length < 8 && val !== oldPrompt) {
+              // skip tiny unrelated values
+            } else if (lk === 'text' && val.length < 24 && !oldPrompt) {
+              // skip button labels
+            } else {
+              node[key] = newPrompt;
+              changed = true;
+            }
+          }
+        } else if (oldPrompt && val === oldPrompt) {
+          node[key] = newPrompt;
+          changed = true;
+        }
+      } else if (val && typeof val === 'object') {
+        if (injectPromptIntoObject(val, newPrompt, oldPrompt, depth + 1)) changed = true;
+      }
+    }
+    return changed;
+  }
+
+  function unwrapCommand(command) {
+    var apiUrl = '/youtubei/v1/browse';
+    if (
+      command &&
+      command.commandMetadata &&
+      command.commandMetadata.webCommandMetadata &&
+      command.commandMetadata.webCommandMetadata.apiUrl
+    ) {
+      apiUrl = command.commandMetadata.webCommandMetadata.apiUrl;
+    }
+    var body = {};
+    if (!command || typeof command !== 'object') return { apiUrl: apiUrl, body: body };
+    var keys = Object.keys(command);
+    for (var i = 0; i < keys.length; i++) {
+      var key = keys[i];
+      if (key === 'commandMetadata' || key === 'clickTrackingParams') continue;
+      if (/Endpoint$/.test(key) || key === 'continuationCommand') {
+        var ep = command[key];
+        if (ep && typeof ep === 'object') {
+          Object.keys(ep).forEach(function (k) {
+            if (k === 'commandMetadata' || k === 'clickTrackingParams') return;
+            body[k] = ep[k];
+          });
+        }
+      }
+    }
+    return { apiUrl: apiUrl, body: body };
+  }
+
+  function promptLooksApplied(payload, draft, oldPrompt) {
+    var extracted = extractPromptFromPayload(payload || {});
+    var p = (extracted.prompt || '').trim();
+    if (!p) return false;
+    if (p === draft) return true;
+    if (draft && p.indexOf(draft.slice(0, Math.min(32, draft.length))) === 0) return true;
+    if (oldPrompt && p !== oldPrompt && draft && p.length >= Math.min(12, draft.length)) {
+      // Prompt changed away from old toward something else — still may be AI-normalized.
+      var dWords = draft.toLowerCase().split(/\s+/).slice(0, 4);
+      var hits = 0;
+      for (var i = 0; i < dWords.length; i++) {
+        if (dWords[i].length > 3 && p.toLowerCase().indexOf(dWords[i]) !== -1) hits++;
+      }
+      if (hits >= 2) return true;
+    }
+    return false;
+  }
+
+  async function silentUpsertFeed(opts) {
+    var name = String((opts && opts.name) || '').trim();
+    var draft = String((opts && opts.prompt) || '').trim();
+    var preferCreate = Boolean(opts && opts.create);
+    if (!draft) return { ok: false, error: 'missing-prompt' };
+
+    var data = readChipBarData();
+    var renderers = collectChipRenderers(data);
+    if (!renderers.length) return { ok: false, error: 'no-chip-data' };
+
+    var allToken = findAllToken(renderers);
+    var renderer = preferCreate ? findCreateRenderer(renderers) : findRendererByLabel(name);
+    if (!renderer && !preferCreate) {
+      // Fallback: first custom-looking renderer (oldest-ish by bar order).
+      for (var i = 0; i < renderers.length; i++) {
+        if (looksLikeCustomFeedRenderer(renderers[i])) {
+          renderer = renderers[i];
+          name = rendererLabel(renderer) || name;
+          break;
+        }
+      }
+    }
+    if (!renderer) return { ok: false, error: preferCreate ? 'create-renderer-missing' : 'renderer-not-found' };
+
+    var token = findContinuationToken(renderer);
+    if (!token) return { ok: false, error: 'no-token' };
+
+    post({
+      type: 'replace-status',
+      status: 'silent-browse',
+      name: name || rendererLabel(renderer),
+      create: preferCreate,
+    });
+
+    var formPayload = await browseContinuation(token);
+    if (!formPayload) return { ok: false, error: 'browse-failed' };
+
+    var formNode = deepFind(
+      formPayload,
+      function (v) {
+        return v && typeof v === 'object' && v.feedCustomizationFormViewModel;
+      },
+      0,
+    );
+    if (!formNode) {
+      if (allToken) {
+        try {
+          await browseContinuation(allToken);
+        } catch (_) {}
+      }
+      return { ok: false, error: 'no-form' };
+    }
+
+    var model = formNode.feedCustomizationFormViewModel;
+    var oldPrompt = extractPromptFromPayload(formPayload).prompt || '';
+    var submit = pickSubmitCommand(model, preferCreate);
+    if (!submit) submit = pickSubmitCommand(formPayload, preferCreate);
+    if (!submit) {
+      if (allToken) {
+        try {
+          await browseContinuation(allToken);
+        } catch (_) {}
+      }
+      return { ok: false, error: 'no-submit-command' };
+    }
+
+    var injectedCmd = JSON.parse(JSON.stringify(submit));
+    injectPromptIntoObject(injectedCmd, draft, oldPrompt, 0);
+    var unwrapped = unwrapCommand(injectedCmd);
+    injectPromptIntoObject(unwrapped.body, draft, oldPrompt, 0);
+
+    var variants = [];
+    variants.push(JSON.parse(JSON.stringify(unwrapped.body)));
+    var withQuery = Object.assign({}, unwrapped.body, { query: draft });
+    variants.push(withQuery);
+    variants.push(Object.assign({}, unwrapped.body, { prompt: draft }));
+    variants.push(
+      Object.assign({}, unwrapped.body, {
+        formData: Object.assign({}, unwrapped.body.formData || {}, { prompt: draft, query: draft }),
+      }),
+    );
+    if (oldPrompt) {
+      var replaced = JSON.parse(JSON.stringify(unwrapped.body));
+      injectPromptIntoObject(replaced, draft, oldPrompt, 0);
+      variants.push(replaced);
+    }
+
+    var posted = null;
+    var usedVariant = -1;
+    for (var v = 0; v < variants.length; v++) {
+      post({ type: 'replace-status', status: 'silent-post', variant: v, apiUrl: unwrapped.apiUrl });
+      posted = await innertubePost(unwrapped.apiUrl, variants[v]);
+      if (!posted) continue;
+      if (posted.error) continue;
+      usedVariant = v;
+      // Verify by re-reading the feed form in the background.
+      var verify = await browseContinuation(token);
+      if (verify && promptLooksApplied(verify, draft, oldPrompt)) {
+        if (allToken) {
+          try {
+            await browseContinuation(allToken);
+          } catch (_) {}
+        }
+        return {
+          ok: true,
+          name: name || rendererLabel(renderer),
+          prompt: draft,
+          variant: usedVariant,
+          verified: true,
+        };
+      }
+      // Some updates return the new form directly in the POST response.
+      if (promptLooksApplied(posted, draft, oldPrompt)) {
+        if (allToken) {
+          try {
+            await browseContinuation(allToken);
+          } catch (_) {}
+        }
+        return {
+          ok: true,
+          name: name || rendererLabel(renderer),
+          prompt: draft,
+          variant: usedVariant,
+          verified: true,
+        };
+      }
+    }
+
+    if (allToken) {
+      try {
+        await browseContinuation(allToken);
+      } catch (_) {}
+    }
+    return {
+      ok: false,
+      error: 'silent-not-persisted',
+      variant: usedVariant,
+      oldPrompt: oldPrompt,
+    };
+  }
+
+
   function findAllToken(renderers) {
     for (var i = 0; i < renderers.length; i++) {
       var label = rendererLabel(renderers[i]);
@@ -398,13 +790,104 @@
     }
   }
 
+  // While replace/create is running, rewrite Innertube bodies that still carry the old prompt.
+  var pendingRewrite = null; // { oldPrompt, newPrompt }
+  var lastRewriteHit = null; // { url, at }
+
+  function jsonEscape(str) {
+    return JSON.stringify(String(str || '')).slice(1, -1);
+  }
+
+  function rewriteRequestBody(body, oldPrompt, newPrompt) {
+    if (body == null) return { body: body, changed: false };
+    if (typeof body !== 'string') return { body: body, changed: false };
+    var oldEsc = jsonEscape(oldPrompt);
+    var newEsc = jsonEscape(newPrompt);
+    if (oldEsc && body.indexOf(oldEsc) !== -1) {
+      return { body: body.split(oldEsc).join(newEsc), changed: true };
+    }
+    // Some payloads send the prompt under common keys without matching the visible old text.
+    try {
+      var obj = JSON.parse(body);
+      var changed = false;
+      function walk(node, depth) {
+        if (!node || typeof node !== 'object' || depth > 12) return;
+        if (Array.isArray(node)) {
+          for (var i = 0; i < node.length; i++) walk(node[i], depth + 1);
+          return;
+        }
+        var keys = Object.keys(node);
+        for (var k = 0; k < keys.length; k++) {
+          var key = keys[k];
+          var val = node[key];
+          if (typeof val === 'string') {
+            var lk = key.toLowerCase();
+            if (
+              (lk === 'prompt' ||
+                lk === 'prompttext' ||
+                lk === 'userprompt' ||
+                lk === 'feedprompt' ||
+                lk === 'query' ||
+                lk === 'text') &&
+              val.trim()
+            ) {
+              if (val !== newPrompt) {
+                node[key] = newPrompt;
+                changed = true;
+              }
+            } else if (oldPrompt && val === oldPrompt) {
+              node[key] = newPrompt;
+              changed = true;
+            }
+          } else if (val && typeof val === 'object') {
+            walk(val, depth + 1);
+          }
+        }
+      }
+      walk(obj, 0);
+      if (changed) return { body: JSON.stringify(obj), changed: true };
+    } catch (_) {}
+    return { body: body, changed: false };
+  }
+
   // Capture prompts whenever YouTube itself loads a customization form (user click).
   var originalFetch = window.fetch;
   window.fetch = function () {
     var args = arguments;
+    var url = '';
+    try {
+      url = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
+    } catch (_) {}
+
+    if (pendingRewrite && url && url.indexOf('/youtubei/') !== -1) {
+      try {
+        var init = args[1];
+        if (init && typeof init.body === 'string') {
+          var rewritten = rewriteRequestBody(
+            init.body,
+            pendingRewrite.oldPrompt,
+            pendingRewrite.newPrompt,
+          );
+          if (rewritten.changed) {
+            var nextInit = {};
+            for (var key in init) {
+              if (Object.prototype.hasOwnProperty.call(init, key)) nextInit[key] = init[key];
+            }
+            nextInit.body = rewritten.body;
+            args = [args[0], nextInit];
+            lastRewriteHit = { url: url, at: Date.now() };
+            post({
+              type: 'replace-status',
+              status: 'rewrote-request',
+              url: String(url).slice(0, 120),
+            });
+          }
+        }
+      } catch (_) {}
+    }
+
     return originalFetch.apply(this, args).then(function (response) {
       try {
-        var url = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
         if (url.indexOf('/youtubei/') === -1) return response;
         var clone = response.clone();
         clone
@@ -474,22 +957,83 @@
   }
 
   function setTextareaValue(el, value) {
+    if (!el) return;
+    value = String(value || '');
+    try {
+      el.focus();
+    } catch (_) {}
+
+    // Prefer insertText so framework listeners that ignore untrusted Event() still update.
+    try {
+      el.select();
+      if (document.execCommand('insertText', false, value)) {
+        if ((el.value || '') === value) return;
+      }
+    } catch (_) {}
+
     var proto = window.HTMLTextAreaElement.prototype;
     var desc = Object.getOwnPropertyDescriptor(proto, 'value');
     if (desc && desc.set) desc.set.call(el, value);
     else el.value = value;
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
+
     try {
       el.dispatchEvent(
-        new InputEvent('input', {
+        new InputEvent('beforeinput', {
           bubbles: true,
           cancelable: true,
+          composed: true,
           inputType: 'insertFromPaste',
           data: value,
         }),
       );
     } catch (_) {}
+    try {
+      el.dispatchEvent(
+        new InputEvent('input', {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          inputType: 'insertFromPaste',
+          data: value,
+        }),
+      );
+    } catch (_) {
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+
+    // Best-effort: mutate Lit/Polymer view-model fields if present.
+    try {
+      var host = el.closest(
+        'ytd-feed-customization-form-view-model, .ytdFeedCustomizationFormViewModelHost',
+      );
+      if (host) {
+        var models = [host.viewModel, host.data, host.__data, host.model];
+        for (var i = 0; i < models.length; i++) {
+          var m = models[i];
+          if (!m || typeof m !== 'object') continue;
+          ['prompt', 'promptText', 'value', 'text', 'userPrompt', 'feedPrompt'].forEach(function (k) {
+            try {
+              if (k in m) m[k] = value;
+            } catch (_) {}
+          });
+          if (m.formField && typeof m.formField === 'object') {
+            try {
+              m.formField.value = value;
+            } catch (_) {}
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  function readVisiblePrompt() {
+    var ta = getPromptTextarea();
+    if (ta && (ta.value || '').trim()) return (ta.value || '').trim();
+    var collapsed = document.querySelector(
+      '#selected-chip-content .ytdFeedCustomizationFormViewModelCollapsedText',
+    );
+    return collapsed && collapsed.textContent ? collapsed.textContent.trim() : '';
   }
 
   function selectedChipLabel() {
@@ -521,10 +1065,11 @@
   }
 
   /**
-   * Replace an existing custom feed’s prompt in the page world (Polymer-safe).
-   * Does not use the Create (+) panel — opens the target chip, writes, Updates.
+   * Replace an existing custom feed prompt silently via Innertube (same approach as
+   * background sync): browse the chip continuation, submit the form command with the
+   * new prompt, verify, restore All. UI click-through is only a last-resort fallback.
    */
-    async function replaceOldestFeed(oldestName, prompt) {
+  async function replaceOldestFeed(oldestName, prompt) {
     var name = String(oldestName || '').trim();
     var draft = String(prompt || '').trim();
     if (!name || !draft) {
@@ -536,65 +1081,84 @@
       return;
     }
     replacing = true;
-    post({ type: 'replace-status', status: 'start', oldestName: name });
+    lastRewriteHit = null;
+    post({ type: 'replace-status', status: 'start-silent', oldestName: name });
     try {
+      var silent = await silentUpsertFeed({ name: name, prompt: draft, create: false });
+      if (silent && silent.ok) {
+        post({
+          type: 'replace-result',
+          ok: true,
+          oldestName: name,
+          prompt: draft,
+          via: 'silent',
+          variant: silent.variant,
+        });
+        post({ type: 'feed', name: name, prompt: draft, via: 'replace-silent' });
+        return;
+      }
+      post({
+        type: 'replace-status',
+        status: 'silent-failed',
+        error: (silent && silent.error) || 'unknown',
+      });
+
+      // Last resort: UI path with request rewriting.
       var chip = findChipByName(name);
       if (!chip) {
-        post({ type: 'replace-result', ok: false, error: 'chip-not-found', oldestName: name });
+        post({
+          type: 'replace-result',
+          ok: false,
+          error: (silent && silent.error) || 'chip-not-found',
+          oldestName: name,
+        });
         return;
       }
 
       clickChipEl(chip);
       await sleep(250);
-      var opened = await waitForEditForm(name, 12000);
+      var opened = await waitForEditForm(name, 10000);
       if (!opened) {
         clickChipEl(chip);
-        opened = await waitForEditForm(name, 8000);
+        opened = await waitForEditForm(name, 6000);
       }
       if (!opened) {
         post({ type: 'replace-result', ok: false, error: 'editor-timeout', oldestName: name });
         return;
       }
-
       var ta = getPromptTextarea();
       if (!ta) {
         post({ type: 'replace-result', ok: false, error: 'no-textarea' });
         return;
       }
-
-      ta.focus();
-      setTextareaValue(ta, '');
-      await sleep(80);
+      var oldPrompt = (ta.value || '').trim() || readVisiblePrompt();
+      pendingRewrite = { oldPrompt: oldPrompt || draft, newPrompt: draft };
       setTextareaValue(ta, draft);
-      await sleep(120);
-      if ((ta.value || '').trim() !== draft) {
-        setTextareaValue(ta, draft);
-        await sleep(120);
-      }
-
-      var enabled = false;
-      var start = Date.now();
-      while (Date.now() - start < 4000) {
-        var btn = getUpdateButton();
-        if (btn && !btn.disabled && btn.getAttribute('aria-disabled') !== 'true') {
-          enabled = true;
-          break;
-        }
-        setTextareaValue(ta, draft);
-        await sleep(150);
-      }
-
+      await sleep(150);
       var updateBtn = getUpdateButton();
-      if (!enabled || !updateBtn) {
+      if (!updateBtn || updateBtn.disabled) {
         post({ type: 'replace-result', ok: false, error: 'update-disabled', oldestName: name });
         return;
       }
-
+      lastRewriteHit = null;
       updateBtn.click();
-      await sleep(1000);
-      post({ type: 'replace-result', ok: true, oldestName: name, prompt: draft });
+      var ok = false;
+      var waitStart = Date.now();
+      while (Date.now() - waitStart < 8000) {
+        if (lastRewriteHit) {
+          ok = true;
+          break;
+        }
+        await sleep(200);
+      }
+      if (!ok) {
+        post({ type: 'replace-result', ok: false, error: 'update-not-persisted', oldestName: name });
+        return;
+      }
+      post({ type: 'replace-result', ok: true, oldestName: name, prompt: draft, via: 'ui-fallback' });
       post({ type: 'feed', name: name, prompt: draft, via: 'replace' });
     } finally {
+      pendingRewrite = null;
       replacing = false;
     }
   }
@@ -627,8 +1191,7 @@
   }
 
   /**
-   * Create a new custom feed under the YouTube slot limit (Polymer-safe).
-   * At the limit, callers should use replaceOldestFeed instead.
+   * Create a custom feed silently via Innertube when under the slot limit.
    */
   async function createFeed(prompt, preferredName) {
     var draft = String(prompt || '').trim();
@@ -641,71 +1204,26 @@
       return;
     }
     replacing = true;
-    post({ type: 'create-status', status: 'start' });
+    post({ type: 'create-status', status: 'start-silent' });
     try {
-      var createChip = findCreateChipEl();
-      if (!createChip) {
-        post({ type: 'create-result', ok: false, error: 'create-chip-missing' });
+      var silent = await silentUpsertFeed({
+        name: String(preferredName || '').trim(),
+        prompt: draft,
+        create: true,
+      });
+      if (silent && silent.ok) {
+        var name = String(preferredName || '').trim() || silent.name || draft.slice(0, 40);
+        post({ type: 'create-result', ok: true, name: name, prompt: draft, via: 'silent' });
+        post({ type: 'feed', name: name, prompt: draft, via: 'create-silent' });
         return;
       }
-      clickChipEl(createChip);
-      await sleep(250);
-      var opened = await waitForCreateForm(12000);
-      if (!opened) {
-        var panel = document.querySelector('#selected-chip-content');
-        var text = (panel && panel.innerText) || '';
-        if (/reached your feed limit/i.test(text)) {
-          post({ type: 'create-result', ok: false, error: 'at-limit' });
-          return;
-        }
-        clickChipEl(createChip);
-        opened = await waitForCreateForm(8000);
-      }
-      if (!opened) {
-        post({ type: 'create-result', ok: false, error: 'editor-timeout' });
-        return;
-      }
-
-      var ta = getPromptTextarea();
-      if (!ta) {
-        post({ type: 'create-result', ok: false, error: 'no-textarea' });
-        return;
-      }
-
-      ta.focus();
-      setTextareaValue(ta, '');
-      await sleep(80);
-      setTextareaValue(ta, draft);
-      await sleep(120);
-      if ((ta.value || '').trim() !== draft) {
-        setTextareaValue(ta, draft);
-        await sleep(120);
-      }
-
-      var enabled = false;
-      var start = Date.now();
-      while (Date.now() - start < 4000) {
-        var btn = getUpdateButton();
-        if (btn && !btn.disabled && btn.getAttribute('aria-disabled') !== 'true') {
-          enabled = true;
-          break;
-        }
-        setTextareaValue(ta, draft);
-        await sleep(150);
-      }
-
-      var createBtn = getUpdateButton();
-      if (!enabled || !createBtn) {
-        post({ type: 'create-result', ok: false, error: 'create-disabled' });
-        return;
-      }
-
-      createBtn.click();
-      await sleep(1200);
-      var name = String(preferredName || '').trim() || draft.slice(0, 40);
-      post({ type: 'create-result', ok: true, name: name, prompt: draft });
-      post({ type: 'feed', name: name, prompt: draft, via: 'create' });
+      post({
+        type: 'create-result',
+        ok: false,
+        error: (silent && silent.error) || 'silent-create-failed',
+      });
     } finally {
+      pendingRewrite = null;
       replacing = false;
     }
   }
