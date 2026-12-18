@@ -635,6 +635,7 @@
           ok: true,
           name: name || rendererLabel(renderer),
           prompt: draft,
+          oldPrompt: oldPrompt,
           variant: usedVariant,
           verified: true,
         };
@@ -650,6 +651,7 @@
           ok: true,
           name: name || rendererLabel(renderer),
           prompt: draft,
+          oldPrompt: oldPrompt,
           variant: usedVariant,
           verified: true,
         };
@@ -1091,9 +1093,11 @@
           ok: true,
           oldestName: name,
           prompt: draft,
+          oldPrompt: silent.oldPrompt || '',
           via: 'silent',
           variant: silent.variant,
         });
+        // Keep reporting under the YouTube chip label; content script remaps library/slots.
         post({ type: 'feed', name: name, prompt: draft, via: 'replace-silent' });
         return;
       }
@@ -1155,7 +1159,14 @@
         post({ type: 'replace-result', ok: false, error: 'update-not-persisted', oldestName: name });
         return;
       }
-      post({ type: 'replace-result', ok: true, oldestName: name, prompt: draft, via: 'ui-fallback' });
+      post({
+        type: 'replace-result',
+        ok: true,
+        oldestName: name,
+        prompt: draft,
+        oldPrompt: oldPrompt || '',
+        via: 'ui-fallback',
+      });
       post({ type: 'feed', name: name, prompt: draft, via: 'replace' });
     } finally {
       pendingRewrite = null;
