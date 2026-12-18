@@ -1080,32 +1080,6 @@ function ensureStyle(): void {
     (document.head ?? document.documentElement).appendChild(style);
   }
   style.textContent = `
-#${CHIPS_HOST_ID} {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  width: 100%;
-  box-sizing: border-box;
-}
-#${CHIPS_HOST_ID}.quiettube-library-chips--row {
-  padding: 6px 24px 10px;
-  border-bottom: 1px solid var(--yt-spec-10-percent-layer, rgba(0, 0, 0, 0.08));
-  background: var(--yt-spec-base-background, var(--yt-spec-general-background-a, transparent));
-}
-#${CHIPS_HOST_ID} .quiettube-library-chips__label {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--yt-spec-text-secondary, #606060);
-  margin-right: 4px;
-  user-select: none;
-}
-#${CHIPS_HOST_ID} .quiettube-library-chips__empty {
-  font-size: 12px;
-  color: var(--yt-spec-text-secondary, #606060);
-}
 .quiettube-library-chip {
   display: inline-flex;
   align-items: center;
@@ -1139,9 +1113,6 @@ html[darker-dark-theme] .quiettube-library-chip button {
 }
 .quiettube-library-chip button:hover {
   background: var(--yt-spec-interactive-hover, rgba(0, 0, 0, 0.1));
-}
-.quiettube-library-chip--live button {
-  box-shadow: inset 0 0 0 1px var(--yt-spec-10-percent-layer, rgba(0, 0, 0, 0.2));
 }
 .quiettube-library-chip--pending button {
   outline: 2px solid var(--yt-spec-brand-button-background, #065fd4);
@@ -1236,13 +1207,39 @@ function truncate(text: string, max = 28): string {
   return `${t.slice(0, max - 1)}…`;
 }
 
-function ensureChipsHost(): HTMLElement {
-  let host = document.getElementById(CHIPS_HOST_ID) as HTMLElement | null;
-  if (!host) {
-    host = document.createElement('div');
-    host.id = CHIPS_HOST_ID;
-  }
-  return host;
+function clearMountedLibraryChips(): void {
+  document.querySelectorAll(`[${CHIP_ATTR}]`).forEach((el) => el.remove());
+  document.getElementById(CHIPS_HOST_ID)?.remove();
+}
+
+function buildLibraryChip(entry: CustomFeedEntry): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'quiettube-library-chip';
+  wrap.setAttribute(CHIP_ATTR, entry.id);
+  if (pendingReplaceEntry?.id === entry.id) wrap.classList.add('quiettube-library-chip--pending');
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.textContent = truncate(entry.name);
+  btn.title = entry.prompt
+    ? `${entry.name}\n${entry.prompt}\nClick to apply (replaces oldest YouTube slot if full)`
+    : `${entry.name}\nClick to apply`;
+  btn.setAttribute('aria-label', `Apply saved feed ${entry.name}`);
+  wrap.append(btn);
+  return wrap;
+}
+
+/** Insert after the last live custom feed (or Create / All) inside YouTube’s chip row. */
+function libraryInsertAnchor(): { parent: HTMLElement; after: Element | null } | null {
+  const parent = getChipsSelector();
+  if (!parent) return null;
+  const live = liveCustomFeedChips();
+  const after =
+    live[live.length - 1] ??
+    findCreateChip() ??
+    getAllNativeChips().find((c) => chipLabel(c) === 'All') ??
+    null;
+  return { parent, after };
 }
 
 async function refreshLibraryChips(): Promise<void> {
@@ -1251,68 +1248,37 @@ async function refreshLibraryChips(): Promise<void> {
   const order = await loadCustomFeedSlotOrder();
   for (const name of order) rememberCustomFeedName(name);
 
-  const host = ensureChipsHost();
-  host.replaceChildren();
+  ensureStyle();
+  clearMountedLibraryChips();
 
   const liveNames = new Set(liveCustomFeedChips().map((c) => chipLabel(c).toLowerCase()));
+  // Skip feeds already on YouTube’s chip bar — no duplicates.
+  const extras = cachedEntries.filter(
+    (entry) => !liveNames.has(entry.name.trim().toLowerCase()),
+  );
+  if (extras.length === 0) return;
 
-  const label = document.createElement('span');
-  label.className = 'quiettube-library-chips__label';
-  label.textContent = 'Saved';
-  host.append(label);
-
-  if (cachedEntries.length === 0) {
-    const empty = document.createElement('span');
-    empty.className = 'quiettube-library-chips__empty';
-    empty.textContent = 'Open a custom feed once to save it — or add one in the popup';
-    host.append(empty);
-  }
-
-  // Always show every saved feed as a chip while the feature is enabled.
-  for (const entry of cachedEntries) {
-    const wrap = document.createElement('div');
-    wrap.className = 'quiettube-library-chip';
-    wrap.setAttribute(CHIP_ATTR, entry.id);
-    const isLive = liveNames.has(entry.name.trim().toLowerCase());
-    if (isLive) wrap.classList.add('quiettube-library-chip--live');
-    if (pendingReplaceEntry?.id === entry.id) wrap.classList.add('quiettube-library-chip--pending');
-
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = truncate(entry.name);
-    btn.title = entry.prompt
-      ? `${entry.name}\n${entry.prompt}\nClick to apply (replaces oldest YouTube slot if full)`
-      : `${entry.name}\nClick to apply`;
-    btn.setAttribute('aria-label', `Apply saved feed ${entry.name}`);
-
-    wrap.append(btn);
-    host.append(wrap);
-  }
-
-  mountChipsHost(host);
-}
-
-function mountChipsHost(host: HTMLElement): void {
-  ensureStyle();
-  host.classList.add('quiettube-library-chips--row');
-  host.classList.remove('quiettube-library-chips--floating');
-
-  const bar = getChipBar();
-  const parent = bar?.parentElement;
-  if (!bar || !parent) {
-    // Chip bar not ready yet — keep a temporary floating host until it mounts.
-    host.classList.add('quiettube-library-chips--floating');
-    host.classList.remove('quiettube-library-chips--row');
-    if (!host.isConnected) {
-      (document.body ?? document.documentElement).appendChild(host);
-    }
+  const chips = extras.map((entry) => buildLibraryChip(entry));
+  const anchor = libraryInsertAnchor();
+  if (!anchor) {
+    // Chip bar not ready — temporary floating host until #chips mounts.
+    const host = document.createElement('div');
+    host.id = CHIPS_HOST_ID;
+    host.className = 'quiettube-library-chips--floating';
+    for (const chip of chips) host.append(chip);
+    (document.body ?? document.documentElement).appendChild(host);
     return;
   }
 
-  // Stable row under the chip bar (outside iron-selector so YouTube re-renders don't wipe it).
-  // Always visible while the library feature is enabled (popup toggle), even if QuietTube hides YouTube chips.
-  if (host.previousElementSibling !== bar) {
-    bar.insertAdjacentElement('afterend', host);
+  // Same row as YouTube chips: inject directly into #chips after live customs.
+  let after = anchor.after;
+  for (const chip of chips) {
+    if (after?.parentElement === anchor.parent) {
+      after.insertAdjacentElement('afterend', chip);
+    } else {
+      anchor.parent.appendChild(chip);
+    }
+    after = chip;
   }
 }
 
