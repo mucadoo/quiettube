@@ -415,5 +415,47 @@
   },
   "popupSizeRoomy": {
     "message": "Roomy"
+  },
+  "modeTime": {
+    "message": "Time"
+  },
+  "timeLimitLabel": {
+    "message": "Daily time limit"
+  },
+  "timeLimitDesc": {
+    "message": "Pause YouTube after this much time today"
+  },
+  "timeLimitMinutes": {
+    "message": "Daily limit"
+  },
+  "timeLimitMinutesDesc": {
+    "message": "How long YouTube can stay open today"
+  },
+  "timeMinutes": {
+    "message": "{n} min"
+  },
+  "timeHoursMinutes": {
+    "message": "{h}h {m}m"
+  },
+  "timeLimitOff": {
+    "message": "Time limit is off"
+  },
+  "timeRemainingValue": {
+    "message": "{remaining} left today"
+  },
+  "timeUsedTodayValue": {
+    "message": "Used {used} of {limit}"
+  },
+  "timeLimitHint": {
+    "message": "Time counts while a YouTube tab is visible. The site stops at the limit until midnight."
+  },
+  "timeResetToday": {
+    "message": "Reset today's time"
+  },
+  "timeLimitReachedTitle": {
+    "message": "Time's up"
+  },
+  "timeLimitReachedBody": {
+    "message": "Today's YouTube limit is reached ({used} of {limit}). The site stays paused until midnight."
   }
 }

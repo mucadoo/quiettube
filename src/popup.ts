@@ -8,6 +8,9 @@ import {
   saveCustomFeedLibrary,
   SHORTCUT_ACTIONS,
   SHORTCUT_ACTION_KEYS,
+  TIME_LIMIT_MINUTE_OPTIONS,
+  TIME_USAGE_KEY,
+  clampTimeLimitMinutes,
   formatShortcutLabel,
   loadSettings,
   serializeShortcut,
@@ -17,6 +20,7 @@ import {
   type Settings,
   type ShortcutAction,
   type ShortcutSettingsKey,
+  type TimeLimitState,
   type UiTheme,
 } from './shared';
 import {
@@ -29,7 +33,7 @@ import {
 } from './i18n';
 import { createYtSelect, type YtSelectHandle } from './ytSelect';
 
-type Mode = 'features' | 'shortcuts' | 'settings';
+type Mode = 'features' | 'time' | 'shortcuts' | 'settings';
 
 const UI_THEMES: UiTheme[] = ['system', 'light', 'dark'];
 const POPUP_SIZES: PopupSize[] = ['compact', 'comfortable', 'roomy'];
@@ -44,6 +48,8 @@ let feedLibrary: CustomFeedEntry[] = [];
 let feedLibraryEditingId: string | null = null;
 let feedLibraryAdding = false;
 let feedLibraryStatus = '';
+let timeState: TimeLimitState | null = null;
+let timeStatusTimer: number | null = null;
 
 const listEl = document.getElementById('list') as HTMLElement;
 const tabsEl = document.getElementById('tabs') as HTMLElement;
@@ -144,7 +150,9 @@ function applyStaticI18n(): void {
   settingsBtnEl.title = t('settingsBtnTitle');
   settingsBtnEl.setAttribute('aria-label', t('settingsBtnTitle'));
   modeBarEl.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
-    const key = btn.dataset.mode === 'shortcuts' ? 'modeShortcuts' : 'modeFeatures';
+    const modeName = btn.dataset.mode;
+    const key =
+      modeName === 'shortcuts' ? 'modeShortcuts' : modeName === 'time' ? 'modeTime' : 'modeFeatures';
     btn.textContent = t(key);
   });
   searchEl.placeholder = t('searchPlaceholder');
@@ -159,7 +167,10 @@ function applyStaticI18n(): void {
 function syncChrome(): void {
   applyChromeAppearance();
   masterToggleEl.checked = currentSettings.enabled;
-  listEl.classList.toggle('paused', !currentSettings.enabled && mode === 'features');
+  listEl.classList.toggle(
+    'paused',
+    !currentSettings.enabled && (mode === 'features' || mode === 'time'),
+  );
 
   const inSettings = mode === 'settings';
   settingsBtnEl.classList.toggle('active', inSettings);
@@ -579,16 +590,169 @@ function renderShortcuts(): void {
   }
 }
 
+function formatTimeMs(ms: number): string {
+  const totalMinutes = Math.max(0, Math.round(ms / 60_000));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours <= 0) return t('timeMinutes', { n: minutes });
+  return t('timeHoursMinutes', { h: hours, m: minutes });
+}
+
+async function refreshTimeState(): Promise<void> {
+  try {
+    timeState = (await chrome.runtime.sendMessage({ type: 'quiettube.timeStatus' })) as TimeLimitState;
+  } catch {
+    timeState = null;
+  }
+}
+
+function fillTimeStatus(status: HTMLElement): void {
+  status.replaceChildren();
+  const heading = document.createElement('strong');
+  const minutes = clampTimeLimitMinutes(currentSettings.timeLimitMinutes);
+  if (!currentSettings.enabled || !currentSettings.timeLimit) {
+    heading.textContent = t('timeLimitOff');
+    status.append(heading);
+  } else if (timeState?.blocked) {
+    heading.textContent = t('timeLimitReachedTitle');
+    const detail = document.createElement('div');
+    detail.textContent = t('timeUsedTodayValue', {
+      used: formatTimeMs(timeState.usedMs),
+      limit: formatTimeMs(timeState.limitMinutes * 60_000),
+    });
+    status.append(heading, detail);
+  } else {
+    heading.textContent = t('timeRemainingValue', {
+      remaining: formatTimeMs(timeState?.remainingMs ?? minutes * 60_000),
+    });
+    const detail = document.createElement('div');
+    detail.textContent = t('timeUsedTodayValue', {
+      used: formatTimeMs(timeState?.usedMs ?? 0),
+      limit: formatTimeMs(minutes * 60_000),
+    });
+    status.append(heading, detail);
+  }
+  const hint = document.createElement('div');
+  hint.textContent = t('timeLimitHint');
+  status.append(hint);
+}
+
+function startTimeStatusTimer(): void {
+  if (timeStatusTimer != null) return;
+  timeStatusTimer = window.setInterval(() => {
+    if (mode !== 'time') return;
+    void refreshTimeState().then(() => {
+      if (mode !== 'time') return;
+      const status = listEl.querySelector('.time-status');
+      if (status instanceof HTMLElement) fillTimeStatus(status);
+    });
+  }, 1000);
+}
+
+function stopTimeStatusTimer(): void {
+  if (timeStatusTimer == null) return;
+  window.clearInterval(timeStatusTimer);
+  timeStatusTimer = null;
+}
+
+function renderTime(): void {
+  const toggleRow = document.createElement('label');
+  toggleRow.className = 'row';
+
+  const toggleText = document.createElement('div');
+  toggleText.className = 'row-text';
+  const toggleLabel = document.createElement('span');
+  toggleLabel.className = 'row-label';
+  toggleLabel.textContent = t('timeLimitLabel');
+  const toggleDesc = document.createElement('span');
+  toggleDesc.className = 'row-desc';
+  toggleDesc.textContent = t('timeLimitDesc');
+  toggleText.append(toggleLabel, toggleDesc);
+
+  const sw = document.createElement('span');
+  sw.className = 'switch';
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.checked = currentSettings.timeLimit;
+  input.addEventListener('change', () => {
+    currentSettings.timeLimit = input.checked;
+    void chrome.storage.sync.set({ timeLimit: input.checked });
+    render();
+  });
+  const track = document.createElement('span');
+  track.className = 'track';
+  sw.append(input, track);
+  toggleRow.append(toggleText, sw);
+  listEl.append(toggleRow);
+
+  const limitRow = document.createElement('div');
+  limitRow.className = 'row';
+  limitRow.style.cursor = 'default';
+  const limitText = document.createElement('div');
+  limitText.className = 'row-text';
+  const limitLabel = document.createElement('span');
+  limitLabel.className = 'row-label';
+  limitLabel.textContent = t('timeLimitMinutes');
+  const limitDesc = document.createElement('span');
+  limitDesc.className = 'row-desc';
+  limitDesc.textContent = t('timeLimitMinutesDesc');
+  limitText.append(limitLabel, limitDesc);
+
+  const minutes = clampTimeLimitMinutes(currentSettings.timeLimitMinutes);
+  const options = TIME_LIMIT_MINUTE_OPTIONS.map((value) => ({
+    value: String(value),
+    label: t('timeMinutes', { n: value }),
+  }));
+  if (!TIME_LIMIT_MINUTE_OPTIONS.includes(minutes as (typeof TIME_LIMIT_MINUTE_OPTIONS)[number])) {
+    options.unshift({ value: String(minutes), label: t('timeMinutes', { n: minutes }) });
+  }
+  const select = createYtSelect({
+    value: String(minutes),
+    options,
+    onChange: (next) => {
+      currentSettings.timeLimitMinutes = clampTimeLimitMinutes(Number(next));
+      void chrome.storage.sync.set({ timeLimitMinutes: currentSettings.timeLimitMinutes });
+      void refreshTimeState().then(render);
+    },
+  });
+  limitRow.append(limitText, select.root);
+  listEl.append(limitRow);
+
+  const status = document.createElement('div');
+  status.className = 'time-status';
+  fillTimeStatus(status);
+  listEl.append(status);
+
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.className = 'text-btn time-reset';
+  reset.textContent = t('timeResetToday');
+  reset.addEventListener('click', () => {
+    void chrome.runtime.sendMessage({ type: 'quiettube.timeResetToday' }).then((state) => {
+      timeState = state as TimeLimitState;
+      render();
+    });
+  });
+  listEl.append(reset);
+}
+
 function render(): void {
   applyStaticI18n();
   syncChrome();
   listEl.innerHTML = '';
 
   if (mode === 'features') {
+    stopTimeStatusTimer();
     renderTabs();
     renderFeatures();
   } else if (mode === 'shortcuts') {
+    stopTimeStatusTimer();
     renderShortcuts();
+  } else if (mode === 'time') {
+    startTimeStatusTimer();
+    renderTime();
+  } else {
+    stopTimeStatusTimer();
   }
 }
 
@@ -652,6 +816,7 @@ function mountSelects(): void {
 async function init(): Promise<void> {
   currentSettings = await loadSettings();
   feedLibrary = await loadCustomFeedLibrary();
+  await refreshTimeState();
   applyChromeAppearance();
   mountSelects();
 
@@ -662,10 +827,16 @@ async function init(): Promise<void> {
         if (mode === 'features') render();
       });
     }
+    if (area === 'local' && changes[TIME_USAGE_KEY] && mode === 'time') {
+      void refreshTimeState().then(() => {
+        const status = listEl.querySelector('.time-status');
+        if (status instanceof HTMLElement) fillTimeStatus(status);
+      });
+    }
     if (area === 'sync') {
       void loadSettings().then((settings) => {
         currentSettings = settings;
-        if (mode === 'features') render();
+        if (mode === 'features' || mode === 'time') render();
       });
     }
   });
@@ -676,7 +847,8 @@ async function init(): Promise<void> {
       mode = next;
       previousMode = next;
       listeningFor = null;
-      render();
+      if (mode === 'time') void refreshTimeState().then(render);
+      else render();
     });
   });
 
@@ -684,7 +856,7 @@ async function init(): Promise<void> {
     if (mode === 'settings') {
       mode = previousMode;
     } else {
-      if (mode === 'features' || mode === 'shortcuts') previousMode = mode;
+      if (mode === 'features' || mode === 'shortcuts' || mode === 'time') previousMode = mode;
       listeningFor = null;
       mode = 'settings';
     }
@@ -694,7 +866,10 @@ async function init(): Promise<void> {
   masterToggleEl.addEventListener('change', () => {
     currentSettings.enabled = masterToggleEl.checked;
     void chrome.storage.sync.set({ enabled: currentSettings.enabled });
-    listEl.classList.toggle('paused', !currentSettings.enabled && mode === 'features');
+    listEl.classList.toggle(
+      'paused',
+      !currentSettings.enabled && (mode === 'features' || mode === 'time'),
+    );
   });
 
   resetBtnEl.addEventListener('click', () => {

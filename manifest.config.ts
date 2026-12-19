@@ -14,6 +14,10 @@ export default defineManifest({
   },
   permissions: ['storage'],
   host_permissions: ['*://*.youtube.com/*'],
+  background: {
+    service_worker: 'src/background.ts',
+    type: 'module',
+  },
   content_scripts: [
     {
       // Sync boot: inlines hide CSS + cached html classes before first paint.

@@ -852,6 +852,25 @@
         padding: 28px var(--pad-x);
         font-size: inherit;
       }
+
+      .time-status {
+        padding: 12px var(--pad-x) 4px;
+        color: var(--yt-text-secondary);
+        font-size: 12px;
+        line-height: 1.45;
+      }
+
+      .time-status strong {
+        display: block;
+        color: var(--yt-text);
+        font-size: inherit;
+        font-weight: 600;
+        margin-bottom: 2px;
+      }
+
+      .time-reset {
+        margin: 8px var(--pad-x) 12px;
+      }
     </style>
   </head>
 <body>
@@ -878,6 +897,7 @@
 
     <nav class="mode-bar" id="mode-bar">
       <button type="button" class="mode-btn active" data-mode="features" data-i18n="modeFeatures">Features</button>
+      <button type="button" class="mode-btn" data-mode="time" data-i18n="modeTime">Time</button>
       <button type="button" class="mode-btn" data-mode="shortcuts" data-i18n="modeShortcuts">Shortcuts</button>
     </nav>
 

@@ -269,6 +269,35 @@ export interface CustomFeedEntry {
 export const CUSTOM_FEED_LIBRARY_KEY = 'customFeedLibrary';
 export const CUSTOM_FEED_SLOT_ORDER_KEY = 'customFeedSlotOrder';
 
+export const TIME_USAGE_KEY = 'quiettubeTimeUsage';
+export const TIME_LIMIT_MINUTE_OPTIONS = [10, 15, 30, 45, 60, 90, 120, 180] as const;
+
+export interface TimeUsage {
+  date: string;
+  usedMs: number;
+}
+
+export interface TimeLimitState {
+  enabled: boolean;
+  limitMinutes: number;
+  usedMs: number;
+  remainingMs: number;
+  blocked: boolean;
+  date: string;
+}
+
+export function localDateKey(now = new Date()): string {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function clampTimeLimitMinutes(value: number): number {
+  if (!Number.isFinite(value)) return 60;
+  return Math.min(24 * 60, Math.max(1, Math.round(value)));
+}
+
 export type Settings = Record<Feature, boolean> & {
   enabled: boolean;
   /** Empty until first launch; then a concrete locale (en, pt_BR, es, it, fr). */
@@ -278,6 +307,10 @@ export type Settings = Record<Feature, boolean> & {
   /** Popup density; compact is the default. */
   popupSize: PopupSize;
   itemsPerRow: number;
+  /** Daily YouTube time limit. Off by default. */
+  timeLimit: boolean;
+  /** Daily limit in minutes. */
+  timeLimitMinutes: number;
   defaultSpeed: number;
   lastSpeed: number;
   playPauseShortcut: string;
@@ -333,6 +366,8 @@ export const DEFAULT_SETTINGS: Settings = {
   blurThumbnails: false,
   grayscaleThumbnails: false,
   itemsPerRow: 0,
+  timeLimit: false,
+  timeLimitMinutes: 60,
   defaultSpeed: 0,
   lastSpeed: 1,
   playPauseShortcut: 'K',

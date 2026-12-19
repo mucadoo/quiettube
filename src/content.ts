@@ -8,6 +8,7 @@ import { configureCustomFeedLibrary } from './customFeedLibrary';
 import { configurePlayerOverlays } from './playerOverlays';
 import { configureGridGhosts } from './gridGhosts';
 import { configureHideShortsChips } from './hideShortsChips';
+import { configureTimeLimit } from './timeLimit';
 // Declutter-style gated CSS (html.quiettube-hide-*); CRXJS injects as content CSS.
 import './playerOverlays.css';
 
@@ -249,6 +250,7 @@ function syncItemsPerRowAttr(settings: Settings): void {
 function applySettings(settings: Settings): void {
   applyHideFeatureClasses(settings);
   configureHideShortsChips(settings.enabled && settings.shorts);
+  configureTimeLimit(settings);
   applyCss(buildCss(settings));
   syncItemsPerRowAttr(settings);
 

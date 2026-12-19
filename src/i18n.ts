@@ -66,9 +66,15 @@ export async function ensureUiLanguage(stored: string): Promise<UiLocale> {
   return detected;
 }
 
-export function t(key: string): string {
+export function t(key: string, vars?: Record<string, string | number>): string {
   const entry = catalogs[activeLocale]?.[key] ?? catalogs.en[key];
-  return entry?.message ?? key;
+  let message = entry?.message ?? key;
+  if (vars) {
+    for (const [name, value] of Object.entries(vars)) {
+      message = message.replaceAll(`{${name}}`, String(value));
+    }
+  }
+  return message;
 }
 
 export function localeNativeName(locale: UiLocale): string {

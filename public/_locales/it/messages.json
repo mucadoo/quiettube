@@ -415,5 +415,47 @@
   },
   "popupSizeRoomy": {
     "message": "Ampio"
+  },
+  "modeTime": {
+    "message": "Tempo"
+  },
+  "timeLimitLabel": {
+    "message": "Limite di tempo giornaliero"
+  },
+  "timeLimitDesc": {
+    "message": "Mette in pausa YouTube dopo questo tempo oggi"
+  },
+  "timeLimitMinutes": {
+    "message": "Limite giornaliero"
+  },
+  "timeLimitMinutesDesc": {
+    "message": "Per quanto tempo YouTube può restare aperto oggi"
+  },
+  "timeMinutes": {
+    "message": "{n} min"
+  },
+  "timeHoursMinutes": {
+    "message": "{h}h {m}min"
+  },
+  "timeLimitOff": {
+    "message": "Il limite di tempo è disattivato"
+  },
+  "timeRemainingValue": {
+    "message": "{remaining} rimasti oggi"
+  },
+  "timeUsedTodayValue": {
+    "message": "Usati {used} di {limit}"
+  },
+  "timeLimitHint": {
+    "message": "Il tempo conta mentre una scheda di YouTube è visibile. Il sito si ferma al limite fino a mezzanotte."
+  },
+  "timeResetToday": {
+    "message": "Azzera il tempo di oggi"
+  },
+  "timeLimitReachedTitle": {
+    "message": "Tempo scaduto"
+  },
+  "timeLimitReachedBody": {
+    "message": "Hai raggiunto il limite di YouTube di oggi ({used} di {limit}). Il sito resta in pausa fino a mezzanotte."
   }
 }
