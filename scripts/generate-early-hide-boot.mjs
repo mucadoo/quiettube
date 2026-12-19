@@ -52,6 +52,25 @@ const boot = `/**
     (document.documentElement || document).appendChild(style);
   }
 
+  var CHIP_ATTR = 'data-quiettube-hide-shorts-chip';
+  var CHIP_SELECTOR = 'ytd-search-header-renderer yt-chip-cloud-chip-renderer, ytd-search yt-chip-cloud-chip-renderer';
+
+  function chipLabel(chip) {
+    var labeled = chip.querySelector('.ytChipShapeText');
+    var text = (labeled && labeled.textContent) || chip.textContent || '';
+    return text.replace(/\\s+/g, ' ').trim();
+  }
+
+  function hideShortsSearchChips() {
+    var hide = document.documentElement && document.documentElement.classList.contains('quiettube-hide-shorts');
+    var chips = document.querySelectorAll(CHIP_SELECTOR);
+    for (var i = 0; i < chips.length; i++) {
+      var chip = chips[i];
+      if (hide && /^shorts$/i.test(chipLabel(chip))) chip.setAttribute(CHIP_ATTR, '');
+      else chip.removeAttribute(CHIP_ATTR);
+    }
+  }
+
   function applyClassList(classes) {
     var root = document.documentElement;
     if (!root) return;
@@ -67,6 +86,7 @@ const boot = `/**
       if (active[cls]) root.classList.add(cls);
       else root.classList.remove(cls);
     }
+    hideShortsSearchChips();
   }
 
   function classesFromStored(stored) {
@@ -97,6 +117,11 @@ const boot = `/**
   } catch (_) {}
   try {
     document.documentElement.classList.remove('quiettube-boot-pending');
+  } catch (_) {}
+
+  try {
+    var chipObserver = new MutationObserver(hideShortsSearchChips);
+    chipObserver.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
   } catch (_) {}
 
   try {
