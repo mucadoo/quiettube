@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "cp src/hideFeatures.css public/hideFeatures.css && tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit"
   },
   "license": "MIT",

@@ -1,0 +1,132 @@
+/* Generated gated hide rules — toggled via html.quiettube-hide-* classes. */
+
+html.quiettube-hide-home ytd-browse[page-subtype="home"] ytd-rich-grid-renderer {
+  display: none !important;
+}
+
+html.quiettube-hide-shorts ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts]),
+html.quiettube-hide-shorts ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[shelf-style="shorts"]),
+html.quiettube-hide-shorts ytd-rich-shelf-renderer[is-shorts],
+html.quiettube-hide-shorts ytd-rich-shelf-renderer[shelf-style="shorts"],
+html.quiettube-hide-shorts ytd-reel-shelf-renderer,
+html.quiettube-hide-shorts grid-shelf-view-model:has(a[href^="/shorts/"]),
+html.quiettube-hide-shorts ytd-rich-section-renderer:has(grid-shelf-view-model a[href^="/shorts/"]),
+html.quiettube-hide-shorts ytd-item-section-renderer:has(ytd-reel-shelf-renderer),
+html.quiettube-hide-shorts ytd-item-section-renderer:has(grid-shelf-view-model a[href^="/shorts/"]),
+html.quiettube-hide-shorts ytd-reel-item-renderer,
+html.quiettube-hide-shorts shorts-lockup-view-model,
+html.quiettube-hide-shorts ytm-shorts-lockup-view-model-v2,
+html.quiettube-hide-shorts ytd-video-renderer:has(a[href^="/shorts/"]),
+html.quiettube-hide-shorts ytd-video-renderer:has(a[href*="/shorts/"]),
+html.quiettube-hide-shorts ytd-rich-item-renderer:has(a[href^="/shorts/"]),
+html.quiettube-hide-shorts ytd-rich-item-renderer:has(a[href*="/shorts/"]),
+html.quiettube-hide-shorts ytd-compact-video-renderer:has(a[href*="/shorts/"]),
+html.quiettube-hide-shorts ytd-grid-video-renderer:has(a[href*="/shorts/"]),
+html.quiettube-hide-shorts yt-lockup-view-model:has(a[href*="/shorts/"]),
+html.quiettube-hide-shorts ytd-thumbnail[overlay-style="SHORTS"],
+html.quiettube-hide-shorts ytd-video-renderer:has(ytd-thumbnail[overlay-style="SHORTS"]),
+html.quiettube-hide-shorts yt-chip-cloud-chip-renderer:has(yt-formatted-string[title="Shorts"]),
+html.quiettube-hide-shorts ytd-guide-entry-renderer:has(a[href="/shorts"]),
+html.quiettube-hide-shorts ytd-guide-entry-renderer:has(a[href^="/shorts"]),
+html.quiettube-hide-shorts ytd-mini-guide-entry-renderer[aria-label="Shorts"],
+html.quiettube-hide-shorts ytd-mini-guide-entry-renderer:has(a[href^="/shorts"]),
+html.quiettube-hide-shorts a[title="Shorts"],
+html.quiettube-hide-shorts yt-tab-shape[tab-title="Shorts"] {
+  display: none !important;
+}
+
+html.quiettube-hide-chips ytd-feed-filter-chip-bar-renderer,
+html.quiettube-hide-chips #chips-wrapper,
+html.quiettube-hide-chips #selected-chip-content,
+html.quiettube-hide-chips ytd-feed-customization-form-view-model,
+html.quiettube-hide-chips .ytdFeedCustomizationFormViewModelHost {
+  display: none !important;
+}
+
+html.quiettube-hide-mixes ytd-rich-item-renderer:has(a[href*="start_radio=1"]),
+html.quiettube-hide-mixes ytd-compact-radio-renderer,
+html.quiettube-hide-mixes ytd-radio-renderer {
+  display: none !important;
+}
+
+html.quiettube-hide-sponsored ytd-rich-item-renderer:has(ytd-ad-slot-renderer),
+html.quiettube-hide-sponsored ytd-ad-slot-renderer,
+html.quiettube-hide-sponsored ytd-in-feed-ad-layout-renderer,
+html.quiettube-hide-sponsored #masthead-ad {
+  display: none !important;
+}
+
+html.quiettube-hide-featured-shelves ytd-rich-section-renderer:has(ytd-brand-video-shelf-renderer),
+html.quiettube-hide-featured-shelves ytd-brand-video-shelf-renderer,
+html.quiettube-hide-featured-shelves ytd-brand-video-singleton-renderer,
+html.quiettube-hide-featured-shelves ytd-rich-section-renderer:has(a[href^="/premium"]),
+html.quiettube-hide-featured-shelves ytd-banner-promo-renderer,
+html.quiettube-hide-featured-shelves ytd-statement-banner-renderer,
+html.quiettube-hide-featured-shelves ytd-mealbar-promo-renderer,
+html.quiettube-hide-featured-shelves yt-mealbar-promo-renderer {
+  display: none !important;
+}
+
+html.quiettube-hide-surveys ytd-rich-section-renderer:has(ytd-inline-survey-renderer),
+html.quiettube-hide-surveys ytd-inline-survey-renderer,
+html.quiettube-hide-surveys ytd-rating-survey-renderer {
+  display: none !important;
+}
+
+html.quiettube-hide-sidebar ytd-watch-flexy #related {
+  display: none !important;
+}
+
+html.quiettube-hide-comments ytd-watch-flexy #comments {
+  display: none !important;
+}
+
+html.quiettube-hide-live-chat ytd-live-chat-frame,
+html.quiettube-hide-live-chat #chat-container,
+html.quiettube-hide-live-chat #chat {
+  display: none !important;
+}
+
+html.quiettube-hide-merch ytd-merch-shelf-renderer,
+html.quiettube-hide-merch ytd-ticket-shelf-renderer,
+html.quiettube-hide-merch ytd-metadata-row-container-renderer ytd-rich-metadata-row-renderer {
+  display: none !important;
+}
+
+html.quiettube-hide-description ytd-watch-metadata #description,
+html.quiettube-hide-description #description-inline-expander {
+  display: none !important;
+}
+
+html.quiettube-hide-notifications ytd-notification-topbar-button-renderer {
+  display: none !important;
+}
+
+html.quiettube-hide-create-button ytd-topbar-menu-button-renderer:has(a[href*="upload"]),
+html.quiettube-hide-create-button ytd-button-renderer:has(button[aria-label="Create"]) {
+  display: none !important;
+}
+
+html.quiettube-hide-voice-search #voice-search-button {
+  display: none !important;
+}
+
+html.quiettube-hide-explore-sidebar ytd-guide-section-renderer:has(a[href="/feed/trending"]),
+html.quiettube-hide-explore-sidebar ytd-guide-section-renderer:has(a[href="/gaming"]),
+html.quiettube-hide-explore-sidebar ytd-guide-section-renderer:has(a[href="/premium"]) {
+  display: none !important;
+}
+
+html.quiettube-hide-chips #frosted-glass.with-chipbar {
+  height: 56px !important;
+  --ytd-chips-bar-dynamic-height: 0px !important;
+}
+html.quiettube-hide-chips ytd-feed-filter-chip-bar-renderer {
+  --ytd-chips-bar-dynamic-height: 0px !important;
+}
+html.quiettube-hide-chips ytd-rich-grid-renderer > #header {
+  display: none !important;
+}
+html.quiettube-hide-chips ytd-rich-grid-renderer > #contents {
+  padding-top: 24px !important;
+}

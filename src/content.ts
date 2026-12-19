@@ -1,5 +1,6 @@
 import { loadSettings, type Feature, type Settings } from './shared';
-import { HIDE_SELECTORS, VISUAL_RULES } from './selectors';
+import { VISUAL_RULES } from './selectors';
+import { applyHideFeatureClasses } from './hideFeatures';
 import { configureSpeedControl } from './speedControl';
 import { configurePlayerShortcuts } from './shortcuts';
 import { configureCustomFeedEditor } from './customFeedEditor';
@@ -173,13 +174,8 @@ function buildCss(settings: Settings): string {
 
   const rules: string[] = [];
 
-  const selectors = (Object.keys(HIDE_SELECTORS) as Feature[])
-    .filter((feature) => settings[feature])
-    .flatMap((feature) => HIDE_SELECTORS[feature] ?? []);
-
-  if (selectors.length > 0) {
-    rules.push(`${selectors.join(',\n')} {\n  display: none !important;\n}`);
-  }
+  // Display:none hide features are applied via earlyHide gated CSS + html classes
+  // so they take effect before this bundle finishes loading.
 
   if (settings.blurThumbnails && settings.grayscaleThumbnails) {
     rules.push(`ytd-thumbnail img, yt-thumbnail-view-model img {
@@ -199,7 +195,13 @@ ytd-thumbnail:hover img, yt-thumbnail-view-model:hover img {
   }
 
   for (const feature of Object.keys(VISUAL_RULES) as Feature[]) {
-    if (feature === 'blurThumbnails' || feature === 'grayscaleThumbnails') continue;
+    if (
+      feature === 'blurThumbnails' ||
+      feature === 'grayscaleThumbnails' ||
+      feature === 'chips'
+    ) {
+      continue;
+    }
     if (settings[feature] && VISUAL_RULES[feature]) {
       rules.push(VISUAL_RULES[feature]!);
     }
@@ -244,6 +246,7 @@ function syncItemsPerRowAttr(settings: Settings): void {
 }
 
 function applySettings(settings: Settings): void {
+  applyHideFeatureClasses(settings);
   applyCss(buildCss(settings));
   syncItemsPerRowAttr(settings);
 
