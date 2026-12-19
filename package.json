@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "scripts": {
     "dev": "vite",
-    "build": "cp src/hideFeatures.css public/hideFeatures.css && tsc --noEmit && vite build",
+    "build": "node scripts/generate-early-hide-boot.mjs && tsc --noEmit && vite build",
+    "predev": "node scripts/generate-early-hide-boot.mjs",
     "typecheck": "tsc --noEmit"
   },
   "license": "MIT",

@@ -16,17 +16,10 @@ export default defineManifest({
   host_permissions: ['*://*.youtube.com/*'],
   content_scripts: [
     {
-      // Sync boot: cached html hide classes + gated CSS (no dynamic import).
+      // Sync boot: inlines hide CSS + cached html classes before first paint.
+      // Do not rely on content_scripts.css — that channel can lag paint.
       matches: ['*://*.youtube.com/*'],
       js: ['public/earlyHideBoot.js'],
-      // File lives in public/; Vite copies it to dist root (do not use public/ prefix).
-      css: ['hideFeatures.css'],
-      run_at: 'document_start',
-    },
-    {
-      // Confirm classes from chrome.storage + keep them updated.
-      matches: ['*://*.youtube.com/*'],
-      js: ['src/earlyHide.ts'],
       run_at: 'document_start',
     },
     {
@@ -37,7 +30,7 @@ export default defineManifest({
   ],
   web_accessible_resources: [
     {
-      resources: ['pageGrid.js', 'pageFeedBridge.js', 'earlyHideBoot.js', 'hideFeatures.css'],
+      resources: ['pageGrid.js', 'pageFeedBridge.js', 'earlyHideBoot.js'],
       matches: ['*://*.youtube.com/*'],
     },
   ],
