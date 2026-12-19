@@ -327,11 +327,28 @@ function formatBarReadout(speed: number): string {
   return Number.isInteger(rounded) ? `${rounded}x` : `${rounded.toFixed(2)}x`;
 }
 
+function currentTargetSpeed(): number {
+  return currentDefaultSpeed > 0 ? currentDefaultSpeed : preferredSpeed;
+}
+
+/** Bar label: ignore the transient 1x reset browsers apply while a new source loads. */
+function speedForBarDisplay(): number {
+  const target = currentTargetSpeed();
+  const video = getVideo();
+  if (!video || video.readyState < HTMLMediaElement.HAVE_METADATA) {
+    return target;
+  }
+  // Metadata can be ready while the element is still at the load-time 1x reset.
+  if (Math.abs(video.playbackRate - 1) < 0.001 && Math.abs(target - 1) > 0.001) {
+    return target;
+  }
+  return video.playbackRate;
+}
+
 function updateSpeedBar(): void {
   const readout = document.querySelector<HTMLElement>(`#${BAR_ID} .qt-speed-bar-readout`);
   if (!readout) return;
-  const rate = getVideo()?.playbackRate ?? preferredSpeed;
-  readout.textContent = formatBarReadout(rate);
+  readout.textContent = formatBarReadout(speedForBarDisplay());
 }
 
 function stepBarSpeed(delta: number): void {
@@ -762,10 +779,6 @@ function openSpeedPanel(settingsMenu: HTMLElement, titleText: string): void {
   });
 }
 
-function currentTargetSpeed(): number {
-  return currentDefaultSpeed > 0 ? currentDefaultSpeed : preferredSpeed;
-}
-
 function isLivePlayer(): boolean {
   // Only the active player — a page-wide `.ytp-live` query false-positives on VODs.
   const player =
@@ -839,6 +852,7 @@ function onLoadedMetadata(): void {
       video.playbackRate = 1;
     }
     updateRootMenuReadout();
+    updateSpeedBar();
     return;
   }
   const target = currentTargetSpeed();
@@ -846,6 +860,7 @@ function onLoadedMetadata(): void {
     video.playbackRate = target;
   }
   updateRootMenuReadout();
+  updateSpeedBar();
 }
 
 // Tracks speed changes made outside QuietTube's UI (YouTube's < / > shortcuts or the native player).
@@ -853,17 +868,28 @@ function onRateChange(): void {
   const video = boundVideo;
   // Ignore resets during source loading (browsers reset the rate to 1 on load)
   if (!video || video.readyState < HTMLMediaElement.HAVE_METADATA) return;
-  if (liveEdgeResetting) return;
+  if (liveEdgeResetting) {
+    updateSpeedBar();
+    return;
+  }
   // A fixed default speed is not "last selected", so only track in "Remember last" mode
-  if (currentDefaultSpeed > 0) return;
+  if (currentDefaultSpeed > 0) {
+    updateSpeedBar();
+    return;
+  }
 
   const rate = clampSpeed(video.playbackRate);
-  if (Math.abs(rate - preferredSpeed) < 0.001) return;
+  if (Math.abs(rate - preferredSpeed) >= 0.001) {
+    preferredSpeed = rate;
+    syncPanelUI(rate);
+    updateRootMenuReadout();
+    persistLastSpeed(rate);
+  }
+  updateSpeedBar();
+}
 
-  preferredSpeed = rate;
-  syncPanelUI(rate);
-  updateRootMenuReadout();
-  persistLastSpeed(rate);
+function onLoadStart(): void {
+  updateSpeedBar();
 }
 
 function onTimeUpdate(): void {
@@ -875,12 +901,14 @@ function bindVideo(): void {
   if (boundVideo === video) return;
   if (boundVideo) {
     boundVideo.removeEventListener('loadedmetadata', onLoadedMetadata);
+    boundVideo.removeEventListener('loadstart', onLoadStart);
     boundVideo.removeEventListener('ratechange', onRateChange);
     boundVideo.removeEventListener('timeupdate', onTimeUpdate);
   }
   boundVideo = video;
   if (boundVideo) {
     boundVideo.addEventListener('loadedmetadata', onLoadedMetadata);
+    boundVideo.addEventListener('loadstart', onLoadStart);
     boundVideo.addEventListener('ratechange', onRateChange);
     boundVideo.addEventListener('timeupdate', onTimeUpdate);
     if (isAtLiveEdge(boundVideo)) {
@@ -893,6 +921,7 @@ function bindVideo(): void {
         boundVideo.playbackRate = target;
       }
     }
+    updateSpeedBar();
   }
 }
 
@@ -942,6 +971,9 @@ function onDocumentClick(e: MouseEvent): void {
 function onNavigate(): void {
   cleanupImmediately();
   bindVideo();
+  // Re-apply even when YouTube reuses the same <video> (bindVideo returns early).
+  if (boundVideo) onLoadedMetadata();
+  updateSpeedBar();
   scheduleInjectSpeedBar();
 }
 
@@ -967,6 +999,7 @@ function stopSpeedEngine(): void {
   }
   if (boundVideo) {
     boundVideo.removeEventListener('loadedmetadata', onLoadedMetadata);
+    boundVideo.removeEventListener('loadstart', onLoadStart);
     boundVideo.removeEventListener('ratechange', onRateChange);
     boundVideo.removeEventListener('timeupdate', onTimeUpdate);
     boundVideo = null;
@@ -992,6 +1025,8 @@ export function configureSpeedControl(config: SpeedConfig): void {
     preferredSpeed = targetSpeed;
     ensureStyle();
     bindVideo();
+    if (boundVideo) onLoadedMetadata();
+    else updateSpeedBar();
     if (config.enabled && prevDefault !== config.defaultSpeed && config.defaultSpeed > 0) {
       applySpeed(config.defaultSpeed, false);
     }
