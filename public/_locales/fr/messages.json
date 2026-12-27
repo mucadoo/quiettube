@@ -453,7 +453,7 @@
     "message": "Utilisé {used} sur {limit}"
   },
   "timeLimitHint": {
-    "message": "Le temps compte tant qu’un onglet YouTube est visible. Le site s’arrête à la limite jusqu’à minuit."
+    "message": "Le temps compte tant que l’onglet YouTube est actif et que vous l’utilisez ou qu’une vidéo est en lecture. Le site s’arrête à la limite jusqu’à minuit."
   },
   "timeResetToday": {
     "message": "Réinitialiser le temps d’aujourd’hui"
@@ -463,5 +463,14 @@
   },
   "timeLimitReachedBody": {
     "message": "La limite YouTube du jour est atteinte ({used} sur {limit}). Le site reste en pause jusqu’à minuit."
+  },
+  "timeLimitWatchOnlyLabel": {
+    "message": "Compter seulement le visionnage"
+  },
+  "timeLimitWatchOnlyDesc": {
+    "message": "Compte le temps seulement pendant la lecture d’une vidéo"
+  },
+  "timeLimitWatchOnlyHint": {
+    "message": "Le temps compte seulement pendant la lecture d’une vidéo dans l’onglet YouTube actif. Le site s’arrête à la limite jusqu’à minuit."
   }
 }

@@ -633,7 +633,7 @@ function fillTimeStatus(status: HTMLElement): void {
     status.append(heading, detail);
   }
   const hint = document.createElement('div');
-  hint.textContent = t('timeLimitHint');
+  hint.textContent = t(currentSettings.timeLimitWatchOnly ? 'timeLimitWatchOnlyHint' : 'timeLimitHint');
   status.append(hint);
 }
 
@@ -717,6 +717,33 @@ function renderTime(): void {
   });
   limitRow.append(limitText, select.root);
   listEl.append(limitRow);
+
+  const watchRow = document.createElement('label');
+  watchRow.className = 'row';
+  const watchText = document.createElement('div');
+  watchText.className = 'row-text';
+  const watchLabel = document.createElement('span');
+  watchLabel.className = 'row-label';
+  watchLabel.textContent = t('timeLimitWatchOnlyLabel');
+  const watchDesc = document.createElement('span');
+  watchDesc.className = 'row-desc';
+  watchDesc.textContent = t('timeLimitWatchOnlyDesc');
+  watchText.append(watchLabel, watchDesc);
+  const watchSwitch = document.createElement('span');
+  watchSwitch.className = 'switch';
+  const watchInput = document.createElement('input');
+  watchInput.type = 'checkbox';
+  watchInput.checked = currentSettings.timeLimitWatchOnly;
+  watchInput.addEventListener('change', () => {
+    currentSettings.timeLimitWatchOnly = watchInput.checked;
+    void chrome.storage.sync.set({ timeLimitWatchOnly: watchInput.checked });
+    render();
+  });
+  const watchTrack = document.createElement('span');
+  watchTrack.className = 'track';
+  watchSwitch.append(watchInput, watchTrack);
+  watchRow.append(watchText, watchSwitch);
+  listEl.append(watchRow);
 
   const status = document.createElement('div');
   status.className = 'time-status';

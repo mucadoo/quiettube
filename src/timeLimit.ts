@@ -4,10 +4,16 @@ import { loadSettings, type Settings, type TimeLimitState } from './shared';
 const OVERLAY_ID = 'quiettube-time-limit-overlay';
 const STYLE_ID = 'quiettube-time-limit-style';
 const TICK_MS = 1000;
+/** How long after the last input the user still counts as using the page. */
+const IDLE_MS = 60_000;
+const ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'];
 
 let active = false;
+let watchOnly = false;
 let timer: number | null = null;
 let blocked = false;
+let lastActivityAt = Date.now();
+let lastStatusAt = 0;
 
 function ensureStyle(): void {
   if (document.getElementById(STYLE_ID)) return;
@@ -102,15 +108,37 @@ function applyState(state: TimeLimitState | undefined): void {
   else hideOverlay();
 }
 
+function isVideoPlaying(): boolean {
+  for (const video of document.querySelectorAll('video')) {
+    if (video.paused || video.ended || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) continue;
+    // Hover previews in feeds are browsing, not watching.
+    if (video.closest('ytd-video-preview, #inline-preview-player, #video-preview')) continue;
+    if (video.getClientRects().length === 0) continue;
+    return true;
+  }
+  return false;
+}
+
+function shouldCount(): boolean {
+  if (blocked || document.visibilityState !== 'visible' || !document.hasFocus()) return false;
+  if (isVideoPlaying()) return true;
+  if (watchOnly) return false;
+  return Date.now() - lastActivityAt <= IDLE_MS;
+}
+
 async function tick(): Promise<void> {
   if (!active) return;
   if (blocked) pausePlayback();
-  if (document.visibilityState !== 'visible') return;
+  watchChatActivity();
+  const counting = shouldCount();
+  // While idle, only check now and then so a new day still lifts the block.
+  if (!counting && Date.now() - lastStatusAt < 15_000) return;
+  lastStatusAt = Date.now();
   try {
-    const state = (await chrome.runtime.sendMessage({ type: 'quiettube.timeTick' })) as
-      | TimeLimitState
-      | undefined;
-    applyState(state);
+    const state = (await chrome.runtime.sendMessage({
+      type: counting ? 'quiettube.timeTick' : 'quiettube.timeStatus',
+    })) as TimeLimitState | undefined;
+    if (active) applyState(state);
   } catch {
     /* background sleeping or reloading */
   }
@@ -137,6 +165,7 @@ async function syncLocale(settings: Settings): Promise<void> {
 
 export function configureTimeLimit(settings: Settings): void {
   const nextActive = Boolean(settings.enabled && settings.timeLimit);
+  watchOnly = Boolean(settings.timeLimitWatchOnly);
   void syncLocale(settings).then(() => {
     if (!nextActive) {
       active = false;
@@ -161,8 +190,40 @@ chrome.runtime.onMessage.addListener((message) => {
   applyState((message as { state?: TimeLimitState }).state);
 });
 
+function markActivity(event: Event): void {
+  if (event.isTrusted) lastActivityAt = Date.now();
+}
+
+const watchedTargets = new WeakSet<EventTarget>();
+
+function watchActivity(target: EventTarget): void {
+  if (watchedTargets.has(target)) return;
+  watchedTargets.add(target);
+  for (const name of ACTIVITY_EVENTS) {
+    target.addEventListener(name, markActivity, { capture: true, passive: true });
+  }
+}
+
+/** Live chat runs in its own iframe, so its input never reaches the main page. */
+function watchChatActivity(): void {
+  try {
+    const chat = document.querySelector<HTMLIFrameElement>('iframe#chatframe')?.contentDocument;
+    if (chat) watchActivity(chat);
+  } catch {
+    /* cross-origin frame */
+  }
+}
+
+watchActivity(window);
+
 document.addEventListener('visibilitychange', () => {
-  if (active && document.visibilityState === 'visible') void tick();
+  if (document.visibilityState !== 'visible') return;
+  lastActivityAt = Date.now();
+  if (active) void tick();
+});
+
+window.addEventListener('focus', () => {
+  lastActivityAt = Date.now();
 });
 
 void loadSettings().then((settings) => configureTimeLimit(settings));

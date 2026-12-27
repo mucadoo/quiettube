@@ -453,7 +453,7 @@
     "message": "Used {used} of {limit}"
   },
   "timeLimitHint": {
-    "message": "Time counts while a YouTube tab is visible. The site stops at the limit until midnight."
+    "message": "Time counts while the YouTube tab is active and you are using it or a video is playing. The site stops at the limit until midnight."
   },
   "timeResetToday": {
     "message": "Reset today's time"
@@ -463,5 +463,14 @@
   },
   "timeLimitReachedBody": {
     "message": "Today's YouTube limit is reached ({used} of {limit}). The site stays paused until midnight."
+  },
+  "timeLimitWatchOnlyLabel": {
+    "message": "Count only watching time"
+  },
+  "timeLimitWatchOnlyDesc": {
+    "message": "Count time only while a video is playing"
+  },
+  "timeLimitWatchOnlyHint": {
+    "message": "Time counts only while a video is playing in the active YouTube tab. The site stops at the limit until midnight."
   }
 }

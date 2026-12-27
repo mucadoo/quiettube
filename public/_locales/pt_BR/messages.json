@@ -453,7 +453,7 @@
     "message": "Usado {used} de {limit}"
   },
   "timeLimitHint": {
-    "message": "O tempo conta enquanto uma aba do YouTube estiver visível. O site para no limite até meia-noite."
+    "message": "O tempo conta enquanto a aba do YouTube está ativa e você está usando ou há um vídeo tocando. O site para no limite até meia-noite."
   },
   "timeResetToday": {
     "message": "Zerar o tempo de hoje"
@@ -463,5 +463,14 @@
   },
   "timeLimitReachedBody": {
     "message": "O limite de hoje no YouTube foi atingido ({used} de {limit}). O site fica pausado até meia-noite."
+  },
+  "timeLimitWatchOnlyLabel": {
+    "message": "Contar só o tempo assistindo"
+  },
+  "timeLimitWatchOnlyDesc": {
+    "message": "Conta o tempo apenas enquanto um vídeo está tocando"
+  },
+  "timeLimitWatchOnlyHint": {
+    "message": "O tempo conta apenas enquanto um vídeo toca na aba ativa do YouTube. O site para no limite até meia-noite."
   }
 }

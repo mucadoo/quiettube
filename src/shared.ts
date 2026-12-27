@@ -316,6 +316,8 @@ export type Settings = Record<Feature, boolean> & {
   timeLimit: boolean;
   /** Daily limit in minutes. */
   timeLimitMinutes: number;
+  /** Count only time spent with a video playing. */
+  timeLimitWatchOnly: boolean;
   defaultSpeed: number;
   lastSpeed: number;
   playPauseShortcut: string;
@@ -374,6 +376,7 @@ export const DEFAULT_SETTINGS: Settings = {
   itemsPerRow: 0,
   timeLimit: false,
   timeLimitMinutes: 60,
+  timeLimitWatchOnly: false,
   defaultSpeed: 0,
   lastSpeed: 1,
   playPauseShortcut: 'K',

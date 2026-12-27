@@ -59,7 +59,7 @@ YouTube is engineered to keep you scrolling—endless home feeds, sidebar rabbit
 | **Blur thumbnails** | Softly blurs thumbnails until you hover | Off |
 | **Grayscale thumbnails** | Desaturates thumbnails to reduce clickbait pull | Off |
 | **Items per row** | Controls how many videos appear per row on grid feeds (`Default`, or `1`–`8`) | `Default` |
-| **Daily time limit** | Tracks visible YouTube time and pauses the site when the daily limit is reached | Off |
+| **Daily time limit** | Tracks active YouTube use, or only watching time, and pauses the site when the daily limit is reached | Off |
 
 ---
 

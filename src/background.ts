@@ -12,7 +12,8 @@ const MAX_TICK_MS = 2000;
 let usedMs = 0;
 let usageDate = localDateKey();
 let lastTickAt = 0;
-let loaded = false;
+let lastTickTabId: number | undefined;
+let loading: Promise<void> | null = null;
 
 function emptyUsage(date = localDateKey()): TimeUsage {
   return { date, usedMs: 0 };
@@ -32,12 +33,12 @@ async function persistUsage(): Promise<void> {
   });
 }
 
-async function ensureLoaded(): Promise<void> {
-  if (loaded) return;
-  const usage = await readUsage();
-  usageDate = usage.date;
-  usedMs = usage.usedMs;
-  loaded = true;
+function ensureLoaded(): Promise<void> {
+  loading ??= readUsage().then((usage) => {
+    usageDate = usage.date;
+    usedMs = usage.usedMs;
+  });
+  return loading;
 }
 
 function rolloverIfNeeded(): void {
@@ -80,26 +81,41 @@ async function broadcast(state: TimeLimitState): Promise<void> {
   );
 }
 
-async function addVisibleTime(): Promise<TimeLimitState> {
-  await ensureLoaded();
-  rolloverIfNeeded();
+/** True only for the selected tab of the browser window the user is in. */
+async function isActiveTab(tab: chrome.tabs.Tab | undefined): Promise<boolean> {
+  if (tab?.id == null) return false;
+  try {
+    const current = await chrome.tabs.get(tab.id);
+    if (!current.active) return false;
+    const win = await chrome.windows.get(current.windowId);
+    return Boolean(win.focused) && win.state !== 'minimized';
+  } catch {
+    return false;
+  }
+}
+
+async function addActiveTime(tab: chrome.tabs.Tab | undefined): Promise<TimeLimitState> {
+  const before = await currentState();
+  if (!before.enabled || before.blocked || !(await isActiveTab(tab))) return before;
+
   const now = Date.now();
-  if (lastTickAt > 0) {
+  if (lastTickAt > 0 && lastTickTabId === tab?.id) {
     const elapsed = now - lastTickAt;
-    // Ignore long gaps (hidden tab / sleeping worker) so idle time is not counted.
+    // Ignore long gaps (idle user / sleeping worker) so idle time is not counted.
     if (elapsed > 0 && elapsed <= MAX_TICK_MS + 500) usedMs += elapsed;
   }
   lastTickAt = now;
+  lastTickTabId = tab?.id;
   const state = await currentState();
-  await persistUsage();
+  if (state.usedMs !== before.usedMs) await persistUsage();
   if (state.blocked) await broadcast(state);
   return state;
 }
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const type = message && typeof message === 'object' ? (message as { type?: string }).type : '';
   if (type === 'quiettube.timeTick') {
-    void addVisibleTime().then(sendResponse);
+    void addActiveTime(sender.tab).then(sendResponse);
     return true;
   }
   if (type === 'quiettube.timeStatus') {

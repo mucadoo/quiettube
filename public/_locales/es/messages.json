@@ -453,7 +453,7 @@
     "message": "Usado {used} de {limit}"
   },
   "timeLimitHint": {
-    "message": "El tiempo cuenta mientras una pestaña de YouTube esté visible. El sitio se detiene al llegar al límite hasta medianoche."
+    "message": "El tiempo cuenta mientras la pestaña de YouTube está activa y la estás usando o se reproduce un video. El sitio se detiene al llegar al límite hasta medianoche."
   },
   "timeResetToday": {
     "message": "Reiniciar el tiempo de hoy"
@@ -463,5 +463,14 @@
   },
   "timeLimitReachedBody": {
     "message": "Se alcanzó el límite de YouTube de hoy ({used} de {limit}). El sitio permanece en pausa hasta medianoche."
+  },
+  "timeLimitWatchOnlyLabel": {
+    "message": "Contar solo el tiempo de visualización"
+  },
+  "timeLimitWatchOnlyDesc": {
+    "message": "Cuenta el tiempo solo mientras se reproduce un video"
+  },
+  "timeLimitWatchOnlyHint": {
+    "message": "El tiempo cuenta solo mientras se reproduce un video en la pestaña activa de YouTube. El sitio se detiene al llegar al límite hasta medianoche."
   }
 }
