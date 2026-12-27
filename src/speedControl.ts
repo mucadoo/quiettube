@@ -19,8 +19,9 @@ export interface SpeedConfig {
   lastSpeed: number;
 }
 
-/** Seconds from the live edge that still count as "caught up" (matches YouTube's snap-back feel). */
-const LIVE_EDGE_TOLERANCE_SEC = 1.75;
+const LIVE_SPEED_SCRIPT_ID = 'quiettube-page-live-speed';
+const LIVE_HEAD_ATTR = 'data-quiettube-live-head';
+const LIVE_HEAD_QUERY = 'quiettube-query-live-head';
 
 let active = false;
 let showBarButtons = false;
@@ -812,64 +813,51 @@ function openSpeedPanel(settingsMenu: HTMLElement, titleText: string): void {
   });
 }
 
-function isLivePlayer(): boolean {
-  // Only the active player — a page-wide `.ytp-live` query false-positives on VODs.
-  const player =
-    document.querySelector<HTMLElement>('#movie_player') ??
-    document.querySelector<HTMLElement>('.html5-video-player');
-  if (!player) return false;
-  if (player.classList.contains('ytp-live')) return true;
-  return Boolean(player.querySelector('.ytp-live-badge'));
+function ensureLiveSpeedScript(): void {
+  if (document.getElementById(LIVE_SPEED_SCRIPT_ID)) return;
+  const script = document.createElement('script');
+  script.id = LIVE_SPEED_SCRIPT_ID;
+  script.src = chrome.runtime.getURL('pageLiveSpeed.js');
+  script.async = false;
+  (document.head ?? document.documentElement).appendChild(script);
 }
 
-function getLiveEdge(video: HTMLVideoElement): number | null {
-  try {
-    if (video.seekable.length > 0) {
-      return video.seekable.end(video.seekable.length - 1);
-    }
-    if (video.buffered.length > 0) {
-      return video.buffered.end(video.buffered.length - 1);
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-function isFiniteVodNearEnd(video: HTMLVideoElement): boolean {
-  if (video.ended) return true;
-  const { duration, currentTime } = video;
-  if (!Number.isFinite(duration) || duration <= 0) return false;
-  return duration - currentTime <= 2;
-}
-
+/**
+ * Ask YouTube's player whether playback is at the live head.
+ * `video.seekable` on live streams extends far past the real live head, so it can't be used.
+ */
 function isAtLiveEdge(video: HTMLVideoElement): boolean {
-  if (!isLivePlayer()) return false;
-  // Finished / ending VODs (and premieres that behave like VODs) are not live catch-up.
-  if (isFiniteVodNearEnd(video)) return false;
-  const edge = getLiveEdge(video);
-  if (edge === null || !Number.isFinite(edge)) return false;
-  return edge - video.currentTime <= LIVE_EDGE_TOLERANCE_SEC;
+  if (video.ended) return false;
+  const player = video.closest<HTMLElement>('.html5-video-player');
+  if (!player) return false;
+  if (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting')) {
+    return false;
+  }
+
+  player.removeAttribute(LIVE_HEAD_ATTR);
+  player.dispatchEvent(new Event(LIVE_HEAD_QUERY));
+  const state = player.getAttribute(LIVE_HEAD_ATTR);
+  player.removeAttribute(LIVE_HEAD_ATTR);
+  if (state === '1') return true;
+  if (state === '0') return false;
+
+  const badge = player.querySelector<HTMLElement>('.ytp-live-badge.ytp-live-badge-is-livehead');
+  return Boolean(badge && getComputedStyle(badge).display !== 'none');
 }
 
 /**
  * Native YouTube resets playback speed to 1x once a livestream catch-up hits the live edge.
- * QuietTube mirrors that so faster-than-live speeds don't keep pushing past LIVE.
+ * QuietTube sets `video.playbackRate` directly, which the native reset doesn't track, so mirror it.
  * Silent — no bezel (that flash looked like a bug when a normal video ended).
  */
 function maybeResetSpeedAtLiveEdge(): void {
   const video = boundVideo;
-  if (!video || !active || liveEdgeResetting) return;
-  if (video.ended || isFiniteVodNearEnd(video)) return;
+  if (!video || !(active || showBarButtons) || liveEdgeResetting) return;
   if (video.playbackRate <= 1.001) return;
   if (!isAtLiveEdge(video)) return;
 
   liveEdgeResetting = true;
   try {
-    const edge = getLiveEdge(video);
-    if (edge !== null && edge - video.currentTime > 0.05) {
-      video.currentTime = edge;
-    }
     applySpeed(1, false);
   } finally {
     liveEdgeResetting = false;
@@ -1012,11 +1000,13 @@ function onNavigate(): void {
 
 function startSpeedEngine(targetSpeed: number): void {
   ensureStyle();
+  ensureLiveSpeedScript();
   preferredSpeed = targetSpeed;
   bindVideo();
   window.addEventListener('yt-navigate-finish', onNavigate);
   document.addEventListener('click', onDocumentClick, true);
-  applySpeed(targetSpeed, false);
+  if (boundVideo && targetSpeed > 1 && isAtLiveEdge(boundVideo)) applySpeed(1, false);
+  else applySpeed(targetSpeed, false);
 }
 
 function stopSpeedEngine(): void {
