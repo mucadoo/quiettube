@@ -227,52 +227,81 @@ function ensureStyle(): void {
   display: inline-flex !important;
   align-items: center;
   justify-content: center;
-  gap: 0;
+  gap: 2px;
+  flex: 0 0 auto;
   width: auto !important;
   min-width: 0 !important;
   padding: 0 2px !important;
   float: left;
   vertical-align: top;
+  background: transparent !important;
+  overflow: visible !important;
+}
+/* YouTube draws a centered hover pill on every .ytp-button; each control here has its own. */
+#${BAR_ID}.ytp-button::before,
+#${BAR_ID}.ytp-button::after {
+  content: none !important;
+  display: none !important;
 }
 #${BAR_ID} .qt-speed-bar-btn {
+  box-sizing: border-box !important;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 36px;
-  padding: 0;
+  flex: 0 0 32px;
+  width: 32px !important;
+  min-width: 32px !important;
+  height: 32px !important;
+  max-height: 100%;
+  margin: 0 !important;
+  padding: 0 !important;
   border: none;
   border-radius: 50%;
   background: transparent;
   color: #fff;
   cursor: pointer;
   opacity: 0.9;
+  overflow: hidden;
   transition: opacity 0.1s ease, background 0.1s ease;
 }
-#${BAR_ID} .qt-speed-bar-btn:hover {
+#${BAR_ID} .qt-speed-bar-btn:hover,
+#${BAR_ID} .qt-speed-bar-btn:focus-visible {
   opacity: 1;
   background: rgba(255, 255, 255, 0.1);
 }
+#${BAR_ID} .qt-speed-bar-btn:active {
+  background: rgba(255, 255, 255, 0.2);
+}
 #${BAR_ID} .qt-speed-bar-btn svg {
+  box-sizing: border-box !important;
+  flex: 0 0 auto;
   width: 28px !important;
   height: 28px !important;
+  margin: 0 !important;
+  padding: 0 !important;
   display: block !important;
   pointer-events: none;
-  overflow: visible;
+  overflow: hidden;
 }
 #${BAR_ID} .qt-speed-bar-btn svg path {
   fill: #fff !important;
   fill-opacity: 1 !important;
 }
 #${BAR_ID} .qt-speed-bar-readout {
+  box-sizing: border-box !important;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 34px;
-  height: 28px;
-  padding: 0 4px;
+  flex: 0 0 auto;
+  width: auto !important;
+  min-width: 36px !important;
+  height: 32px !important;
+  max-height: 100%;
+  margin: 0 !important;
+  padding: 0 6px !important;
+  white-space: nowrap;
   border: none;
-  border-radius: 6px;
+  border-radius: 16px;
   background: transparent;
   font-family: "YouTube Sans", "Roboto", Arial, sans-serif;
   font-size: 12px;
@@ -285,9 +314,13 @@ function ensureStyle(): void {
   user-select: none;
   transition: opacity 0.1s ease, background 0.1s ease;
 }
-#${BAR_ID} .qt-speed-bar-readout:hover {
+#${BAR_ID} .qt-speed-bar-readout:hover,
+#${BAR_ID} .qt-speed-bar-readout:focus-visible {
   opacity: 1;
   background: rgba(255, 255, 255, 0.1);
+}
+#${BAR_ID} .qt-speed-bar-readout:active {
+  background: rgba(255, 255, 255, 0.2);
 }
 `;
   (document.head ?? document.documentElement).appendChild(style);
