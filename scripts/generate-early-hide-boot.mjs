@@ -119,6 +119,18 @@ const boot = `/**
     document.documentElement.classList.remove('quiettube-boot-pending');
   } catch (_) {}
 
+  // Hook live chat before YouTube creates it; src/liveChat.ts keeps this cache current.
+  try {
+    if (localStorage.getItem('quiettube-collapse-live-chat') === '1') {
+      document.documentElement.setAttribute('data-quiettube-collapse-live-chat', '');
+      var chatScript = document.createElement('script');
+      chatScript.id = 'quiettube-page-live-chat';
+      chatScript.src = chrome.runtime.getURL('pageLiveChat.js');
+      chatScript.async = false;
+      document.documentElement.appendChild(chatScript);
+    }
+  } catch (_) {}
+
   try {
     var chipObserver = new MutationObserver(hideShortsSearchChips);
     chipObserver.observe(document.documentElement, { childList: true, subtree: true, characterData: true });

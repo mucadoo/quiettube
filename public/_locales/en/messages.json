@@ -182,6 +182,12 @@
   "feature_liveChat_description": {
     "message": "Hide live chat and chat replay panels"
   },
+  "feature_collapseLiveChat_label": {
+    "message": "Keep live chat closed"
+  },
+  "feature_collapseLiveChat_description": {
+    "message": "Open live streams with chat collapsed until you show it"
+  },
   "feature_endscreen_label": {
     "message": "Hide end screens & cards"
   },

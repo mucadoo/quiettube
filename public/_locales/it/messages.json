@@ -182,6 +182,12 @@
   "feature_liveChat_description": {
     "message": "Nasconde la chat live e i pannelli di replay"
   },
+  "feature_collapseLiveChat_label": {
+    "message": "Mantieni la chat live chiusa"
+  },
+  "feature_collapseLiveChat_description": {
+    "message": "Apre le dirette con la chat compressa finché non la mostri"
+  },
   "feature_endscreen_label": {
     "message": "Nascondi schermate finali e schede"
   },

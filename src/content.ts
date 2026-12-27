@@ -9,6 +9,7 @@ import { configurePlayerOverlays } from './playerOverlays';
 import { configureGridGhosts } from './gridGhosts';
 import { configureHideShortsChips } from './hideShortsChips';
 import { configureTimeLimit } from './timeLimit';
+import { configureLiveChat } from './liveChat';
 // Declutter-style gated CSS (html.quiettube-hide-*); CRXJS injects as content CSS.
 import './playerOverlays.css';
 
@@ -251,6 +252,7 @@ function applySettings(settings: Settings): void {
   applyHideFeatureClasses(settings);
   configureHideShortsChips(settings.enabled && settings.shorts);
   configureTimeLimit(settings);
+  configureLiveChat(settings.enabled && settings.collapseLiveChat);
   applyCss(buildCss(settings));
   syncItemsPerRowAttr(settings);
 

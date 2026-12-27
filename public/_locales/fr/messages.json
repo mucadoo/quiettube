@@ -182,6 +182,12 @@
   "feature_liveChat_description": {
     "message": "Masque le chat en direct et les panneaux de replay"
   },
+  "feature_collapseLiveChat_label": {
+    "message": "Garder le chat en direct fermé"
+  },
+  "feature_collapseLiveChat_description": {
+    "message": "Ouvre les directs avec le chat réduit jusqu’à ce que vous l’affichiez"
+  },
   "feature_endscreen_label": {
     "message": "Masquer les écrans de fin et cartes"
   },

@@ -45,6 +45,7 @@ YouTube is engineered to keep you scrolling—endless home feeds, sidebar rabbit
 | **Hide sidebar** | Removes "Up next" and related videos on watch pages | Off |
 | **Hide comments** | Hides the entire comments section below videos | Off |
 | **Hide live chat** | Hides live chat and chat replay panels | Off |
+| **Keep live chat closed** | Opens live streams with chat collapsed until you show it | Off |
 | **Hide end screens & cards** | Removes creator end-screen cards and info teasers over the video | Off |
 | **Hide end recommendations** | Hides the suggested-video wall inside the player when a video ends | Off |
 | **Hide merch & offers** | Hides creator merch, tickets, and product shelves | Off |

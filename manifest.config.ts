@@ -34,7 +34,7 @@ export default defineManifest({
   ],
   web_accessible_resources: [
     {
-      resources: ['pageGrid.js', 'pageFeedBridge.js', 'earlyHideBoot.js'],
+      resources: ['pageGrid.js', 'pageFeedBridge.js', 'pageLiveChat.js', 'earlyHideBoot.js'],
       matches: ['*://*.youtube.com/*'],
     },
   ],

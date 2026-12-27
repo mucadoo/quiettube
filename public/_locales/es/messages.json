@@ -182,6 +182,12 @@
   "feature_liveChat_description": {
     "message": "Oculta el chat en directo y los paneles de repetición"
   },
+  "feature_collapseLiveChat_label": {
+    "message": "Mantener el chat en vivo cerrado"
+  },
+  "feature_collapseLiveChat_description": {
+    "message": "Abre las transmisiones en vivo con el chat contraído hasta que lo muestres"
+  },
   "feature_endscreen_label": {
     "message": "Ocultar pantallas finales y tarjetas"
   },

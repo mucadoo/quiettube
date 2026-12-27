@@ -76,6 +76,11 @@ export const FEATURES = {
     description: 'Hide live chat and chat replay panels',
     category: 'watch',
   },
+  collapseLiveChat: {
+    label: 'Keep live chat closed',
+    description: 'Open live streams with chat collapsed until you show it',
+    category: 'watch',
+  },
   endscreen: {
     label: 'Hide end screens & cards',
     description: 'Remove creator end-screen cards and info teasers over the video',
@@ -353,6 +358,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sidebar: false,
   comments: false,
   liveChat: false,
+  collapseLiveChat: false,
   endscreen: false,
   endRecommendations: false,
   merch: false,

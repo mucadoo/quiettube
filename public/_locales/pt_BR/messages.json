@@ -182,6 +182,12 @@
   "feature_liveChat_description": {
     "message": "Oculta chat ao vivo e painéis de replay do chat"
   },
+  "feature_collapseLiveChat_label": {
+    "message": "Manter chat ao vivo fechado"
+  },
+  "feature_collapseLiveChat_description": {
+    "message": "Abre transmissões ao vivo com o chat recolhido até você mostrá-lo"
+  },
   "feature_endscreen_label": {
     "message": "Ocultar telas finais e cards"
   },
