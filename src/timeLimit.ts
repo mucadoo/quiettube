@@ -14,6 +14,7 @@ let timer: number | null = null;
 let blocked = false;
 let lastActivityAt = Date.now();
 let lastStatusAt = 0;
+let wasCounting = false;
 
 function ensureStyle(): void {
   if (document.getElementById(STYLE_ID)) return;
@@ -108,22 +109,47 @@ function applyState(state: TimeLimitState | undefined): void {
   else hideOverlay();
 }
 
+function isPreviewVideo(video: Element): boolean {
+  return Boolean(video.closest('ytd-video-preview, #inline-preview-player, #video-preview'));
+}
+
 function isVideoPlaying(): boolean {
+  const pip = document.pictureInPictureElement;
+  if (pip instanceof HTMLVideoElement && !pip.paused && !pip.ended && !isPreviewVideo(pip)) {
+    return true;
+  }
+  // YouTube marks the real player as playing even when the video node is mid-frame.
+  for (const player of document.querySelectorAll('#movie_player, .html5-video-player')) {
+    if (isPreviewVideo(player) || player.id === 'inline-preview-player') continue;
+    if (player.classList.contains('playing-mode') && !player.classList.contains('unstarted-mode')) {
+      return true;
+    }
+  }
   for (const video of document.querySelectorAll('video')) {
     if (video.paused || video.ended || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) continue;
     // Hover previews in feeds are browsing, not watching.
-    if (video.closest('ytd-video-preview, #inline-preview-player, #video-preview')) continue;
-    if (video.getClientRects().length === 0) continue;
+    if (isPreviewVideo(video)) continue;
+    if (video.getClientRects().length === 0 && !video.classList.contains('html5-main-video')) continue;
     return true;
   }
   return false;
 }
 
 function shouldCount(): boolean {
-  if (blocked || document.visibilityState !== 'visible' || !document.hasFocus()) return false;
+  // Opening the extension popup moves document focus off the page. The
+  // background worker still requires this YouTube tab to be the active tab.
+  if (blocked || document.visibilityState !== 'visible') return false;
   if (isVideoPlaying()) return true;
   if (watchOnly) return false;
   return Date.now() - lastActivityAt <= IDLE_MS;
+}
+
+async function sendTimeMessage(type: string): Promise<TimeLimitState | undefined> {
+  try {
+    return (await chrome.runtime.sendMessage({ type })) as TimeLimitState | undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function tick(): Promise<void> {
@@ -131,17 +157,17 @@ async function tick(): Promise<void> {
   if (blocked) pausePlayback();
   watchChatActivity();
   const counting = shouldCount();
-  // While idle, only check now and then so a new day still lifts the block.
-  if (!counting && Date.now() - lastStatusAt < 15_000) return;
-  lastStatusAt = Date.now();
-  try {
-    const state = (await chrome.runtime.sendMessage({
-      type: counting ? 'quiettube.timeTick' : 'quiettube.timeStatus',
-    })) as TimeLimitState | undefined;
-    if (active) applyState(state);
-  } catch {
-    /* background sleeping or reloading */
+  if (!counting && wasCounting) {
+    wasCounting = false;
+    const paused = await sendTimeMessage('quiettube.timePause');
+    if (active) applyState(paused);
   }
+  // While idle, only check now and then so a new day still lifts the block.
+  if (!counting && Date.now() - lastStatusAt < 5_000) return;
+  lastStatusAt = Date.now();
+  wasCounting = counting;
+  const state = await sendTimeMessage(counting ? 'quiettube.timeTick' : 'quiettube.timeStatus');
+  if (active) applyState(state);
 }
 
 function startTimer(): void {
@@ -166,20 +192,21 @@ async function syncLocale(settings: Settings): Promise<void> {
 export function configureTimeLimit(settings: Settings): void {
   const nextActive = Boolean(settings.enabled && settings.timeLimit);
   watchOnly = Boolean(settings.timeLimitWatchOnly);
+  if (!nextActive) {
+    active = false;
+    blocked = false;
+    wasCounting = false;
+    stopTimer();
+    hideOverlay();
+    return;
+  }
+  active = true;
+  startTimer();
   void syncLocale(settings).then(() => {
-    if (!nextActive) {
-      active = false;
-      blocked = false;
-      stopTimer();
-      hideOverlay();
-      return;
-    }
-    active = true;
-    startTimer();
-    void chrome.runtime
-      .sendMessage({ type: 'quiettube.timeStatus' })
-      .then((state) => applyState(state as TimeLimitState))
-      .catch(() => undefined);
+    if (!active) return;
+    void sendTimeMessage('quiettube.timeStatus').then((state) => {
+      if (active) applyState(state);
+    });
   });
 }
 
@@ -217,7 +244,13 @@ function watchChatActivity(): void {
 watchActivity(window);
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') return;
+  if (document.visibilityState !== 'visible') {
+    if (active && wasCounting) {
+      wasCounting = false;
+      void sendTimeMessage('quiettube.timePause');
+    }
+    return;
+  }
   lastActivityAt = Date.now();
   if (active) void tick();
 });

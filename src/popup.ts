@@ -590,8 +590,13 @@ function renderShortcuts(): void {
   }
 }
 
-function formatTimeMs(ms: number): string {
-  const totalMinutes = Math.max(0, Math.round(ms / 60_000));
+function formatTimeMs(ms: number, mode: 'used' | 'remaining' = 'used'): string {
+  const safeMs = Math.max(0, ms);
+  if (mode === 'remaining' && safeMs > 0 && safeMs < 60_000) {
+    return t('timeSeconds', { n: Math.max(1, Math.ceil(safeMs / 1000)) });
+  }
+  const totalMinutes =
+    mode === 'remaining' ? Math.ceil(safeMs / 60_000) : Math.floor(safeMs / 60_000);
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
   if (hours <= 0) return t('timeMinutes', { n: minutes });
@@ -613,7 +618,7 @@ function fillTimeStatus(status: HTMLElement): void {
   if (!currentSettings.enabled || !currentSettings.timeLimit) {
     heading.textContent = t('timeLimitOff');
     status.append(heading);
-  } else if (timeState?.blocked) {
+  } else if (timeState?.blocked || (timeState?.enabled && timeState.remainingMs <= 0)) {
     heading.textContent = t('timeLimitReachedTitle');
     const detail = document.createElement('div');
     detail.textContent = t('timeUsedTodayValue', {
@@ -623,7 +628,7 @@ function fillTimeStatus(status: HTMLElement): void {
     status.append(heading, detail);
   } else {
     heading.textContent = t('timeRemainingValue', {
-      remaining: formatTimeMs(timeState?.remainingMs ?? minutes * 60_000),
+      remaining: formatTimeMs(timeState?.remainingMs ?? minutes * 60_000, 'remaining'),
     });
     const detail = document.createElement('div');
     detail.textContent = t('timeUsedTodayValue', {

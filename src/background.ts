@@ -7,13 +7,15 @@ import {
   type TimeUsage,
 } from './shared';
 
-const MAX_TICK_MS = 2000;
+/** Allow delayed one-second ticks, but ignore long idle or sleep gaps. */
+const MAX_TICK_MS = 10_000;
 
 let usedMs = 0;
 let usageDate = localDateKey();
 let lastTickAt = 0;
 let lastTickTabId: number | undefined;
 let loading: Promise<void> | null = null;
+let tickChain: Promise<unknown> = Promise.resolve();
 
 function emptyUsage(date = localDateKey()): TimeUsage {
   return { date, usedMs: 0 };
@@ -94,15 +96,33 @@ async function isActiveTab(tab: chrome.tabs.Tab | undefined): Promise<boolean> {
   }
 }
 
+function enqueueTick<T>(work: () => Promise<T>): Promise<T> {
+  const run = tickChain.then(work, work);
+  tickChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+function clearTickAnchor(): void {
+  lastTickAt = 0;
+  lastTickTabId = undefined;
+}
+
 async function addActiveTime(tab: chrome.tabs.Tab | undefined): Promise<TimeLimitState> {
   const before = await currentState();
-  if (!before.enabled || before.blocked || !(await isActiveTab(tab))) return before;
+  if (!before.enabled || before.blocked || !(await isActiveTab(tab))) {
+    clearTickAnchor();
+    if (before.blocked) await broadcast(before);
+    return before;
+  }
 
   const now = Date.now();
   if (lastTickAt > 0 && lastTickTabId === tab?.id) {
     const elapsed = now - lastTickAt;
     // Ignore long gaps (idle user / sleeping worker) so idle time is not counted.
-    if (elapsed > 0 && elapsed <= MAX_TICK_MS + 500) usedMs += elapsed;
+    if (elapsed > 0 && elapsed <= MAX_TICK_MS) usedMs += elapsed;
   }
   lastTickAt = now;
   lastTickTabId = tab?.id;
@@ -112,14 +132,28 @@ async function addActiveTime(tab: chrome.tabs.Tab | undefined): Promise<TimeLimi
   return state;
 }
 
+async function pauseActiveTime(tab: chrome.tabs.Tab | undefined): Promise<TimeLimitState> {
+  if (tab?.id != null && tab.id === lastTickTabId) clearTickAnchor();
+  const state = await currentState();
+  if (state.blocked) await broadcast(state);
+  return state;
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const type = message && typeof message === 'object' ? (message as { type?: string }).type : '';
   if (type === 'quiettube.timeTick') {
-    void addActiveTime(sender.tab).then(sendResponse);
+    void enqueueTick(() => addActiveTime(sender.tab)).then(sendResponse);
+    return true;
+  }
+  if (type === 'quiettube.timePause') {
+    void enqueueTick(() => pauseActiveTime(sender.tab)).then(sendResponse);
     return true;
   }
   if (type === 'quiettube.timeStatus') {
-    void currentState().then(sendResponse);
+    void currentState().then(async (state) => {
+      if (state.blocked) await broadcast(state);
+      sendResponse(state);
+    });
     return true;
   }
   if (type === 'quiettube.timeResetToday') {
@@ -127,7 +161,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       await ensureLoaded();
       usageDate = localDateKey();
       usedMs = 0;
-      lastTickAt = 0;
+      clearTickAnchor();
       await persistUsage();
       const state = await currentState();
       await broadcast(state);

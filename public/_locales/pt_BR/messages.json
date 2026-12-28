@@ -440,6 +440,9 @@
   "timeMinutes": {
     "message": "{n} min"
   },
+  "timeSeconds": {
+    "message": "{n} s"
+  },
   "timeHoursMinutes": {
     "message": "{h}h {m}min"
   },
