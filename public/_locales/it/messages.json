@@ -437,6 +437,21 @@
   "timeLimitMinutesDesc": {
     "message": "Per quanto tempo YouTube può restare aperto oggi"
   },
+  "timeLimitCustom": {
+    "message": "Personalizzato"
+  },
+  "timeLimitCustomLabel": {
+    "message": "Limite personalizzato"
+  },
+  "timeLimitCustomDesc": {
+    "message": "Inserisci qualsiasi durata da 1 a 1440 minuti"
+  },
+  "timeLimitCustomAria": {
+    "message": "Limite giornaliero personalizzato in minuti"
+  },
+  "timeLimitCustomUnit": {
+    "message": "min"
+  },
   "timeMinutes": {
     "message": "{n} min"
   },

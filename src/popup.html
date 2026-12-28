@@ -871,6 +871,37 @@
       .time-reset {
         margin: 8px var(--pad-x) 12px;
       }
+
+      .time-custom {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .time-custom-input {
+        width: 64px;
+        box-sizing: border-box;
+        background: var(--yt-chip);
+        color: var(--yt-text);
+        border: none;
+        border-radius: var(--select-radius);
+        padding: var(--select-pad-y) var(--select-pad-x);
+        font: inherit;
+        font-size: var(--select-font);
+        text-align: right;
+      }
+
+      .time-custom-input:hover,
+      .time-custom-input:focus {
+        background: var(--yt-chip-hover);
+        outline: none;
+      }
+
+      .time-custom-unit {
+        color: var(--yt-text-secondary);
+        font-size: var(--select-font);
+      }
     </style>
   </head>
 <body>

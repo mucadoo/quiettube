@@ -50,6 +50,8 @@ let feedLibraryAdding = false;
 let feedLibraryStatus = '';
 let timeState: TimeLimitState | null = null;
 let timeStatusTimer: number | null = null;
+let timeLimitCustomOpen = false;
+let timeLimitCustomFocus = false;
 
 const listEl = document.getElementById('list') as HTMLElement;
 const tabsEl = document.getElementById('tabs') as HTMLElement;
@@ -704,17 +706,28 @@ function renderTime(): void {
   limitText.append(limitLabel, limitDesc);
 
   const minutes = clampTimeLimitMinutes(currentSettings.timeLimitMinutes);
+  const preset = TIME_LIMIT_MINUTE_OPTIONS.includes(minutes as (typeof TIME_LIMIT_MINUTE_OPTIONS)[number]);
+  const showCustom = timeLimitCustomOpen || !preset;
   const options = TIME_LIMIT_MINUTE_OPTIONS.map((value) => ({
     value: String(value),
     label: t('timeMinutes', { n: value }),
   }));
-  if (!TIME_LIMIT_MINUTE_OPTIONS.includes(minutes as (typeof TIME_LIMIT_MINUTE_OPTIONS)[number])) {
+  if (!preset) {
     options.unshift({ value: String(minutes), label: t('timeMinutes', { n: minutes }) });
   }
+  options.push({ value: 'custom', label: t('timeLimitCustom') });
   const select = createYtSelect({
-    value: String(minutes),
+    value: showCustom && timeLimitCustomOpen && preset ? 'custom' : String(minutes),
     options,
     onChange: (next) => {
+      if (next === 'custom') {
+        timeLimitCustomOpen = true;
+        timeLimitCustomFocus = true;
+        render();
+        return;
+      }
+      timeLimitCustomOpen = false;
+      timeLimitCustomFocus = false;
       currentSettings.timeLimitMinutes = clampTimeLimitMinutes(Number(next));
       void chrome.storage.sync.set({ timeLimitMinutes: currentSettings.timeLimitMinutes });
       void refreshTimeState().then(render);
@@ -722,6 +735,75 @@ function renderTime(): void {
   });
   limitRow.append(limitText, select.root);
   listEl.append(limitRow);
+
+  if (showCustom) {
+    const customRow = document.createElement('div');
+    customRow.className = 'row';
+    customRow.style.cursor = 'default';
+    const customText = document.createElement('div');
+    customText.className = 'row-text';
+    const customLabel = document.createElement('span');
+    customLabel.className = 'row-label';
+    customLabel.textContent = t('timeLimitCustomLabel');
+    const customDesc = document.createElement('span');
+    customDesc.className = 'row-desc';
+    customDesc.textContent = t('timeLimitCustomDesc');
+    customText.append(customLabel, customDesc);
+
+    const customField = document.createElement('label');
+    customField.className = 'time-custom';
+    const customInput = document.createElement('input');
+    customInput.type = 'number';
+    customInput.className = 'time-custom-input';
+    customInput.min = '1';
+    customInput.max = String(24 * 60);
+    customInput.step = '1';
+    customInput.inputMode = 'numeric';
+    customInput.value = String(minutes);
+    customInput.setAttribute('aria-label', t('timeLimitCustomAria'));
+    const customUnit = document.createElement('span');
+    customUnit.className = 'time-custom-unit';
+    customUnit.textContent = t('timeLimitCustomUnit');
+
+    const commitCustom = (): void => {
+      const parsed = Number(customInput.value);
+      if (customInput.value.trim() === '' || !Number.isFinite(parsed)) {
+        customInput.value = String(clampTimeLimitMinutes(currentSettings.timeLimitMinutes));
+        return;
+      }
+      const next = clampTimeLimitMinutes(parsed);
+      customInput.value = String(next);
+      timeLimitCustomOpen = !TIME_LIMIT_MINUTE_OPTIONS.includes(
+        next as (typeof TIME_LIMIT_MINUTE_OPTIONS)[number],
+      );
+      timeLimitCustomFocus = false;
+      if (next === currentSettings.timeLimitMinutes) {
+        if (!timeLimitCustomOpen) render();
+        return;
+      }
+      currentSettings.timeLimitMinutes = next;
+      void chrome.storage.sync.set({ timeLimitMinutes: next });
+      void refreshTimeState().then(render);
+    };
+    customInput.addEventListener('change', commitCustom);
+    customInput.addEventListener('blur', commitCustom);
+    customInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        customInput.blur();
+      }
+    });
+    customField.append(customInput, customUnit);
+    customRow.append(customText, customField);
+    listEl.append(customRow);
+    if (timeLimitCustomFocus) {
+      timeLimitCustomFocus = false;
+      queueMicrotask(() => {
+        customInput.focus();
+        customInput.select();
+      });
+    }
+  }
 
   const watchRow = document.createElement('label');
   watchRow.className = 'row';
@@ -868,6 +950,11 @@ async function init(): Promise<void> {
     if (area === 'sync') {
       void loadSettings().then((settings) => {
         currentSettings = settings;
+        const editingCustom =
+          mode === 'time' &&
+          document.activeElement instanceof HTMLInputElement &&
+          document.activeElement.classList.contains('time-custom-input');
+        if (editingCustom) return;
         if (mode === 'features' || mode === 'time') render();
       });
     }
