@@ -540,7 +540,12 @@ function positionSpeedTooltip(tip: HTMLElement, anchor: HTMLElement): void {
   const tipRect = tip.getBoundingClientRect();
   let left = anchorRect.left - hostRect.left + anchorRect.width / 2 - tipRect.width / 2;
   left = Math.min(Math.max(8, left), Math.max(8, hostRect.width - tipRect.width - 8));
-  const top = anchorRect.top - hostRect.top - tipRect.height - 8;
+  // Native control tooltips sit above the whole chrome bar, not tight against the button.
+  const chrome = host.querySelector('.ytp-chrome-bottom') ?? host.querySelector('.ytp-chrome-controls');
+  const chromeRect = chrome?.getBoundingClientRect();
+  const top = chromeRect
+    ? chromeRect.top - hostRect.top - tipRect.height - 11
+    : anchorRect.top - hostRect.top - tipRect.height - 22;
   tip.style.left = `${Math.round(left)}px`;
   tip.style.top = `${Math.round(top)}px`;
 }
