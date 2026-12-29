@@ -224,6 +224,12 @@
   "feature_speedBarButtons_description": {
     "message": "Ajoute les commandes diminuer / augmenter la vitesse à la barre inférieure du lecteur"
   },
+  "feature_seekBar_label": {
+    "message": "Barre de temps cliquable"
+  },
+  "feature_seekBar_description": {
+    "message": "Cliquez ou faites glisser la barre de temps pour aller à un instant précis"
+  },
   "feature_notifications_label": {
     "message": "Masquer la cloche de notifications"
   },

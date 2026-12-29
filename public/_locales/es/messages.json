@@ -224,6 +224,12 @@
   "feature_speedBarButtons_description": {
     "message": "Añade controles de bajar / subir velocidad a la barra inferior del reproductor"
   },
+  "feature_seekBar_label": {
+    "message": "Barra de tiempo clicable"
+  },
+  "feature_seekBar_description": {
+    "message": "Haz clic o arrastra la barra de tiempo para saltar a un momento exacto"
+  },
   "feature_notifications_label": {
     "message": "Ocultar campana de notificaciones"
   },

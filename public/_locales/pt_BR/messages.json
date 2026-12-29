@@ -224,6 +224,12 @@
   "feature_speedBarButtons_description": {
     "message": "Adiciona controles de diminuir / aumentar velocidade na barra inferior do player"
   },
+  "feature_seekBar_label": {
+    "message": "Barra de tempo clicável"
+  },
+  "feature_seekBar_description": {
+    "message": "Clique ou arraste a barra de tempo para ir a um momento exato"
+  },
   "feature_notifications_label": {
     "message": "Ocultar sino de notificações"
   },

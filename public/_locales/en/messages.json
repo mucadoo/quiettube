@@ -224,6 +224,12 @@
   "feature_speedBarButtons_description": {
     "message": "Add decrease / increase speed controls to the bottom player bar"
   },
+  "feature_seekBar_label": {
+    "message": "Clickable time bar"
+  },
+  "feature_seekBar_description": {
+    "message": "Click or drag the time bar to jump to an exact time"
+  },
   "feature_notifications_label": {
     "message": "Hide notifications bell"
   },

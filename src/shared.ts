@@ -111,6 +111,11 @@ export const FEATURES = {
     description: 'Add decrease / increase speed controls to the bottom player bar',
     category: 'watch',
   },
+  seekBar: {
+    label: 'Clickable time bar',
+    description: 'Click or drag the time bar to jump to an exact time',
+    category: 'watch',
+  },
   notifications: {
     label: 'Hide notifications bell',
     description: 'Remove the notification icon from the top bar',
@@ -367,6 +372,7 @@ export const DEFAULT_SETTINGS: Settings = {
   description: false,
   speedControl: false,
   speedBarButtons: false,
+  seekBar: false,
   notifications: false,
   createButton: false,
   voiceSearch: false,
