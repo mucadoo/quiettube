@@ -1,13 +1,24 @@
 /**
- * Runs in the page world so live chat can start in YouTube's own collapsed state.
- * Enabled by <html data-quiettube-collapse-live-chat>.
+ * Runs in the page world so live chat can use YouTube's own collapsed state.
+ * Collapse-by-default: <html data-quiettube-collapse-live-chat>
+ * Hide chat and expand the player: <html data-quiettube-hide-live-chat>
  */
 (function () {
-  const ATTR = 'data-quiettube-collapse-live-chat';
+  const COLLAPSE_ATTR = 'data-quiettube-collapse-live-chat';
+  const HIDE_ATTR = 'data-quiettube-hide-live-chat';
   const TAG = 'ytd-live-chat-frame';
 
-  function enabled() {
-    return document.documentElement.hasAttribute(ATTR);
+  let forcedByHide = false;
+
+  function collapsing() {
+    return document.documentElement.hasAttribute(COLLAPSE_ATTR);
+  }
+
+  function hiding() {
+    return (
+      document.documentElement.hasAttribute(HIDE_ATTR) ||
+      document.documentElement.classList.contains('quiettube-hide-live-chat')
+    );
   }
 
   function controllerOf(host) {
@@ -26,19 +37,31 @@
     proto.__quiettubeChatPatched = true;
     // `userChoice` is null until the viewer toggles chat, and resets for each new stream.
     proto.isCollapsed = function (data, userChoice) {
-      if (userChoice === null && data && data.liveChatRenderer && enabled()) return true;
+      if (hiding()) return true;
+      if (userChoice === null && data && data.liveChatRenderer && collapsing()) return true;
       return original.apply(this, arguments);
     };
     return true;
   }
 
-  function recompute(host) {
+  function setCollapsed(host, collapsed) {
+    const controller = controllerOf(host);
+    if (!controller) return;
+    patchController(controller);
+    if (Boolean(controller.collapsed) === Boolean(collapsed)) return;
+    if (typeof controller.onShowHideChat === 'function') {
+      controller.onShowHideChat();
+      return;
+    }
+    controller.isHiddenByUser = collapsed;
+  }
+
+  function recomputeCollapseDefault(host) {
     const controller = controllerOf(host);
     if (!patchController(controller)) return;
     if (controller.isHiddenByUser !== null || !controller.data) return;
     const next = controller.isCollapsed(controller.data, null);
     if (Boolean(controller.collapsed) === Boolean(next)) return;
-    // Nudge the computed property so YouTube re-evaluates it.
     controller.isHiddenByUser = !next;
     controller.isHiddenByUser = null;
   }
@@ -60,14 +83,49 @@
         return result;
       };
     }
-    document.querySelectorAll(TAG).forEach(recompute);
+    document.querySelectorAll(TAG).forEach((host) => {
+      try {
+        patchController(controllerOf(host));
+      } catch (_) {
+        /* ignore */
+      }
+    });
   }
 
   function sync() {
     hookHost();
-    document.querySelectorAll(TAG).forEach((host) => {
+    const hosts = document.querySelectorAll(TAG);
+    if (hiding()) {
+      hosts.forEach((host) => {
+        try {
+          if (!host.hasAttribute('collapsed')) {
+            setCollapsed(host, true);
+            forcedByHide = true;
+          } else {
+            forcedByHide = true;
+          }
+        } catch (_) {
+          /* ignore */
+        }
+      });
+      return;
+    }
+    if (forcedByHide) {
+      forcedByHide = false;
+      hosts.forEach((host) => {
+        try {
+          if (collapsing()) recomputeCollapseDefault(host);
+          else setCollapsed(host, false);
+        } catch (_) {
+          /* ignore */
+        }
+      });
+      return;
+    }
+    if (!collapsing()) return;
+    hosts.forEach((host) => {
       try {
-        recompute(host);
+        recomputeCollapseDefault(host);
       } catch (_) {
         /* ignore */
       }
@@ -81,7 +139,14 @@
 
   new MutationObserver(sync).observe(document.documentElement, {
     attributes: true,
-    attributeFilter: [ATTR],
+    attributeFilter: [COLLAPSE_ATTR, HIDE_ATTR, 'class'],
+  });
+
+  new MutationObserver(sync).observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['collapsed'],
   });
 
   document.addEventListener('yt-navigate-finish', sync);

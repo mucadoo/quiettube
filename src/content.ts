@@ -253,7 +253,10 @@ function applySettings(settings: Settings): void {
   applyHideFeatureClasses(settings);
   configureHideShortsChips(settings.enabled && settings.shorts);
   configureTimeLimit(settings);
-  configureLiveChat(settings.enabled && settings.collapseLiveChat);
+  configureLiveChat({
+    collapse: settings.enabled && settings.collapseLiveChat,
+    hide: settings.enabled && settings.liveChat,
+  });
   configureSeekBar(settings.enabled && settings.seekBar);
   applyCss(buildCss(settings));
   syncItemsPerRowAttr(settings);

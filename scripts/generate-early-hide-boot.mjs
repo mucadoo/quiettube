@@ -121,8 +121,21 @@ const boot = `/**
 
   // Hook live chat before YouTube creates it; src/liveChat.ts keeps this cache current.
   try {
-    if (localStorage.getItem('quiettube-collapse-live-chat') === '1') {
+    var collapseChat = localStorage.getItem('quiettube-collapse-live-chat') === '1';
+    var hideChat = localStorage.getItem('quiettube-hide-live-chat') === '1';
+    try {
+      var cachedHide = JSON.parse(localStorage.getItem('quiettube-hide-classes') || '[]');
+      if (Array.isArray(cachedHide) && cachedHide.indexOf('quiettube-hide-live-chat') !== -1) {
+        hideChat = true;
+      }
+    } catch (_) {}
+    if (collapseChat) {
       document.documentElement.setAttribute('data-quiettube-collapse-live-chat', '');
+    }
+    if (hideChat) {
+      document.documentElement.setAttribute('data-quiettube-hide-live-chat', '');
+    }
+    if (collapseChat || hideChat) {
       var chatScript = document.createElement('script');
       chatScript.id = 'quiettube-page-live-chat';
       chatScript.src = chrome.runtime.getURL('pageLiveChat.js');

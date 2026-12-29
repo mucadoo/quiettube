@@ -24,6 +24,7 @@ export interface SpeedConfig {
 
 const LIVE_SPEED_SCRIPT_ID = 'quiettube-page-live-speed';
 const LIVE_HEAD_ATTR = 'data-quiettube-live-head';
+const LIVE_ATTR = 'data-quiettube-is-live';
 const LIVE_HEAD_QUERY = 'quiettube-query-live-head';
 
 let active = false;
@@ -41,6 +42,8 @@ let closeTimer: number | null = null;
 let saveTimer: number | null = null;
 let bezelTimer: number | null = null;
 let liveEdgeResetting = false;
+let liveOpenResetPending = false;
+let liveDetectUntil = 0;
 let barObserver: MutationObserver | null = null;
 let barInjectTimer: number | null = null;
 
@@ -409,6 +412,10 @@ function speedForBarDisplay(): number {
   const video = getVideo();
   if (!video || video.readyState < HTMLMediaElement.HAVE_METADATA) {
     return target;
+  }
+  // Live videos open at 1x, even when the remembered speed is faster.
+  if (isLivePlayback(video) && Math.abs(video.playbackRate - 1) < 0.001) {
+    return 1;
   }
   // Metadata can be ready while the element is still at the load-time 1x reset.
   if (Math.abs(video.playbackRate - 1) < 0.001 && Math.abs(target - 1) > 0.001) {
@@ -979,6 +986,47 @@ function ensureLiveSpeedScript(): void {
  * Ask YouTube's player whether playback is at the live head.
  * `video.seekable` on live streams extends far past the real live head, so it can't be used.
  */
+function queryLiveState(player: HTMLElement): { live: boolean | null; atHead: boolean | null } {
+  player.removeAttribute(LIVE_HEAD_ATTR);
+  player.removeAttribute(LIVE_ATTR);
+  player.dispatchEvent(new Event(LIVE_HEAD_QUERY));
+  const head = player.getAttribute(LIVE_HEAD_ATTR);
+  const live = player.getAttribute(LIVE_ATTR);
+  player.removeAttribute(LIVE_HEAD_ATTR);
+  player.removeAttribute(LIVE_ATTR);
+  return {
+    live: live === '1' ? true : live === '0' ? false : null,
+    atHead: head === '1' ? true : head === '0' ? false : null,
+  };
+}
+
+function isLivePlayback(video: HTMLVideoElement): boolean {
+  if (video.ended) return false;
+  const player = video.closest<HTMLElement>('.html5-video-player');
+  if (!player) return false;
+  if (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting')) {
+    return false;
+  }
+  const queried = queryLiveState(player);
+  if (queried.live !== null) return queried.live;
+  if (player.classList.contains('ytp-live')) return true;
+  return video.duration === Infinity;
+}
+
+function liveStateKnown(video: HTMLVideoElement): boolean {
+  const player = video.closest<HTMLElement>('.html5-video-player');
+  if (!player) return false;
+  const queried = queryLiveState(player);
+  if (queried.live !== null) return true;
+  if (player.classList.contains('ytp-live') || video.duration === Infinity) return true;
+  return false;
+}
+
+function markLiveOpenReset(): void {
+  liveOpenResetPending = true;
+  liveDetectUntil = Date.now() + 4000;
+}
+
 function isAtLiveEdge(video: HTMLVideoElement): boolean {
   if (video.ended) return false;
   const player = video.closest<HTMLElement>('.html5-video-player');
@@ -987,15 +1035,25 @@ function isAtLiveEdge(video: HTMLVideoElement): boolean {
     return false;
   }
 
-  player.removeAttribute(LIVE_HEAD_ATTR);
-  player.dispatchEvent(new Event(LIVE_HEAD_QUERY));
-  const state = player.getAttribute(LIVE_HEAD_ATTR);
-  player.removeAttribute(LIVE_HEAD_ATTR);
-  if (state === '1') return true;
-  if (state === '0') return false;
+  const queried = queryLiveState(player);
+  if (queried.atHead !== null) return queried.atHead;
 
   const badge = player.querySelector<HTMLElement>('.ytp-live-badge.ytp-live-badge-is-livehead');
   return Boolean(badge && getComputedStyle(badge).display !== 'none');
+}
+
+/** Native YouTube opens livestreams at 1x. Keep the remembered speed for later videos. */
+function resetLiveOpenSpeed(video: HTMLVideoElement): void {
+  liveEdgeResetting = true;
+  try {
+    if (Math.abs(video.playbackRate - 1) > 0.001) {
+      video.playbackRate = 1;
+    }
+    updateRootMenuReadout();
+    updateSpeedBar();
+  } finally {
+    liveEdgeResetting = false;
+  }
 }
 
 /**
@@ -1006,28 +1064,32 @@ function isAtLiveEdge(video: HTMLVideoElement): boolean {
 function maybeResetSpeedAtLiveEdge(): void {
   const video = boundVideo;
   if (!video || !(active || showBarButtons) || liveEdgeResetting) return;
+  if (liveOpenResetPending) {
+    if (isLivePlayback(video)) {
+      resetLiveOpenSpeed(video);
+      liveOpenResetPending = false;
+      return;
+    }
+    if (liveStateKnown(video) && Date.now() > liveDetectUntil) {
+      liveOpenResetPending = false;
+    }
+  }
   if (video.playbackRate <= 1.001) return;
   if (!isAtLiveEdge(video)) return;
 
-  liveEdgeResetting = true;
-  try {
-    applySpeed(1, false);
-  } finally {
-    liveEdgeResetting = false;
-  }
+  resetLiveOpenSpeed(video);
 }
 
 function onLoadedMetadata(): void {
   const video = boundVideo;
   if (!video) return;
-  // Don't re-apply a >1x preferred/default speed while already sitting on the live edge.
-  if (isAtLiveEdge(video)) {
-    if (Math.abs(video.playbackRate - 1) > 0.001) {
-      video.playbackRate = 1;
-    }
-    updateRootMenuReadout();
-    updateSpeedBar();
+  if (isLivePlayback(video)) {
+    if (liveOpenResetPending) resetLiveOpenSpeed(video);
+    liveOpenResetPending = false;
     return;
+  }
+  if (!liveOpenResetPending || liveStateKnown(video) || Date.now() > liveDetectUntil) {
+    liveOpenResetPending = false;
   }
   const target = currentTargetSpeed();
   if (Math.abs(video.playbackRate - target) > 0.001) {
@@ -1085,11 +1147,10 @@ function bindVideo(): void {
     boundVideo.addEventListener('loadstart', onLoadStart);
     boundVideo.addEventListener('ratechange', onRateChange);
     boundVideo.addEventListener('timeupdate', onTimeUpdate);
-    if (isAtLiveEdge(boundVideo)) {
-      if (Math.abs(boundVideo.playbackRate - 1) > 0.001) {
-        boundVideo.playbackRate = 1;
-      }
-    } else {
+    if (isLivePlayback(boundVideo)) {
+      resetLiveOpenSpeed(boundVideo);
+      liveOpenResetPending = false;
+    } else if (!liveOpenResetPending || Date.now() > liveDetectUntil) {
       const target = currentTargetSpeed();
       if (Math.abs(boundVideo.playbackRate - target) > 0.001) {
         boundVideo.playbackRate = target;
@@ -1144,6 +1205,7 @@ function onDocumentClick(e: MouseEvent): void {
 
 function onNavigate(): void {
   cleanupImmediately();
+  markLiveOpenReset();
   bindVideo();
   // Re-apply even when YouTube reuses the same <video> (bindVideo returns early).
   if (boundVideo) onLoadedMetadata();
@@ -1155,10 +1217,11 @@ function startSpeedEngine(targetSpeed: number): void {
   ensureStyle();
   ensureLiveSpeedScript();
   preferredSpeed = targetSpeed;
+  markLiveOpenReset();
   bindVideo();
   window.addEventListener('yt-navigate-finish', onNavigate);
   document.addEventListener('click', onDocumentClick, true);
-  if (boundVideo && targetSpeed > 1 && isAtLiveEdge(boundVideo)) applySpeed(1, false);
+  if (boundVideo && isLivePlayback(boundVideo)) resetLiveOpenSpeed(boundVideo);
   else applySpeed(targetSpeed, false);
 }
 

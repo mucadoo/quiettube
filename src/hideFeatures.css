@@ -91,7 +91,8 @@ html.quiettube-hide-comments ytd-watch-flexy #comments {
 
 html.quiettube-hide-live-chat ytd-live-chat-frame,
 html.quiettube-hide-live-chat #chat-container,
-html.quiettube-hide-live-chat #chat {
+html.quiettube-hide-live-chat #chat,
+html.quiettube-hide-live-chat ytd-live-chat-frame #show-hide-button {
   display: none !important;
 }
 
