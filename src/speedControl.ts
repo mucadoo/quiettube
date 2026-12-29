@@ -4,6 +4,7 @@ const PANEL_ID = 'quiettube-speed-panel';
 const STYLE_ID = 'quiettube-speed-menu-style';
 const BEZEL_ID = 'quiettube-speed-bezel';
 const BAR_ID = 'quiettube-speed-bar';
+const TOOLTIP_ID = 'quiettube-speed-tooltip';
 const PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 const MIN_SPEED = 0.25;
 const MAX_SPEED = 4;
@@ -17,6 +18,8 @@ export interface SpeedConfig {
   showBarButtons: boolean;
   defaultSpeed: number; // 0 = remember lastSpeed, >0 = fixed default
   lastSpeed: number;
+  speedDecreaseShortcut: string;
+  speedIncreaseShortcut: string;
 }
 
 const LIVE_SPEED_SCRIPT_ID = 'quiettube-page-live-speed';
@@ -27,6 +30,9 @@ let active = false;
 let showBarButtons = false;
 let currentDefaultSpeed = 0;
 let preferredSpeed = 1;
+let decreaseShortcut = 'Shift+,';
+let increaseShortcut = 'Shift+.';
+let tooltipAnchor: HTMLElement | null = null;
 let boundVideo: HTMLVideoElement | null = null;
 let rootPanel: HTMLElement | null = null;
 let savedMenuWidth = '';
@@ -323,6 +329,38 @@ function ensureStyle(): void {
 #${BAR_ID} .qt-speed-bar-readout:active {
   background: rgba(255, 255, 255, 0.2);
 }
+#${TOOLTIP_ID} {
+  position: absolute;
+  z-index: 72;
+  display: none;
+  pointer-events: none;
+}
+#${TOOLTIP_ID}.qt-show {
+  display: block;
+}
+#${TOOLTIP_ID} .qt-speed-tip {
+  display: flex;
+  align-items: center;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  color: #eee;
+  font: 500 13px/15px "YouTube Noto", Roboto, Arial, Helvetica, sans-serif;
+  white-space: nowrap;
+}
+#${TOOLTIP_ID} .qt-speed-tip-key {
+  display: flex;
+  align-items: center;
+  margin-left: 4px;
+  padding: 0 2px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 4px;
+  color: #fff;
+  line-height: 15px;
+}
+#${TOOLTIP_ID} .qt-speed-tip-key[hidden] {
+  display: none;
+}
 `;
   (document.head ?? document.documentElement).appendChild(style);
 }
@@ -411,6 +449,8 @@ function clearBarRetries(): void {
 }
 
 function removeSpeedBar(): void {
+  hideSpeedTooltip();
+  document.getElementById(TOOLTIP_ID)?.remove();
   document.getElementById(BAR_ID)?.remove();
   document.querySelectorAll(`[${BAR_ATTR}]`).forEach((el) => el.remove());
   barObserver?.disconnect();
@@ -446,6 +486,116 @@ function getSpeedBarHost(): HTMLElement | null {
   return document.querySelector<HTMLElement>(selectors.join(', '));
 }
 
+function formatTooltipShortcut(chord: string): string {
+  return chord
+    .replace(/ArrowLeft/g, '←')
+    .replace(/ArrowRight/g, '→')
+    .replace(/ArrowUp/g, '↑')
+    .replace(/ArrowDown/g, '↓')
+    .toUpperCase();
+}
+
+function controlAria(label: string, shortcut?: string): string {
+  return shortcut ? `${label} (${formatTooltipShortcut(shortcut)})` : label;
+}
+
+function getTooltipHost(): HTMLElement | null {
+  return (
+    document.querySelector<HTMLElement>('#movie_player') ??
+    document.querySelector<HTMLElement>('.html5-video-player')
+  );
+}
+
+function hideSpeedTooltip(): void {
+  tooltipAnchor = null;
+  document.getElementById(TOOLTIP_ID)?.classList.remove('qt-show');
+}
+
+function ensureSpeedTooltip(): HTMLElement | null {
+  const host = getTooltipHost();
+  if (!host) return null;
+  let tip = document.getElementById(TOOLTIP_ID);
+  if (!tip) {
+    tip = document.createElement('div');
+    tip.id = TOOLTIP_ID;
+    tip.setAttribute('aria-hidden', 'true');
+    const body = document.createElement('div');
+    body.className = 'qt-speed-tip';
+    const text = document.createElement('span');
+    text.className = 'qt-speed-tip-text';
+    const key = document.createElement('span');
+    key.className = 'qt-speed-tip-key';
+    body.append(text, key);
+    tip.append(body);
+  }
+  if (tip.parentElement !== host) host.append(tip);
+  return tip;
+}
+
+function positionSpeedTooltip(tip: HTMLElement, anchor: HTMLElement): void {
+  const host = tip.parentElement;
+  if (!host) return;
+  const hostRect = host.getBoundingClientRect();
+  const anchorRect = anchor.getBoundingClientRect();
+  const tipRect = tip.getBoundingClientRect();
+  let left = anchorRect.left - hostRect.left + anchorRect.width / 2 - tipRect.width / 2;
+  left = Math.min(Math.max(8, left), Math.max(8, hostRect.width - tipRect.width - 8));
+  const top = anchorRect.top - hostRect.top - tipRect.height - 8;
+  tip.style.left = `${Math.round(left)}px`;
+  tip.style.top = `${Math.round(top)}px`;
+}
+
+function showSpeedTooltip(anchor: HTMLElement, label: string, shortcut?: string): void {
+  const tip = ensureSpeedTooltip();
+  if (!tip) return;
+  const text = tip.querySelector('.qt-speed-tip-text');
+  const key = tip.querySelector<HTMLElement>('.qt-speed-tip-key');
+  if (text) text.textContent = label;
+  if (key) {
+    if (shortcut) {
+      key.hidden = false;
+      key.textContent = formatTooltipShortcut(shortcut);
+    } else {
+      key.hidden = true;
+      key.textContent = '';
+    }
+  }
+  tooltipAnchor = anchor;
+  tip.classList.add('qt-show');
+  positionSpeedTooltip(tip, anchor);
+}
+
+function bindSpeedTooltip(anchor: HTMLElement, label: string, shortcut?: string): void {
+  anchor.setAttribute('aria-label', controlAria(label, shortcut));
+  anchor.removeAttribute('title');
+  const show = (): void => showSpeedTooltip(anchor, label, shortcut);
+  anchor.addEventListener('mouseenter', show);
+  anchor.addEventListener('focus', show);
+  anchor.addEventListener('mouseleave', hideSpeedTooltip);
+  anchor.addEventListener('blur', hideSpeedTooltip);
+}
+
+function refreshSpeedBarLabels(): void {
+  const dec = document.querySelector<HTMLElement>(`#${BAR_ID} .qt-speed-bar-btn`);
+  const buttons = document.querySelectorAll<HTMLElement>(`#${BAR_ID} .qt-speed-bar-btn`);
+  const readout = document.querySelector<HTMLElement>(`#${BAR_ID} .qt-speed-bar-readout`);
+  const inc = buttons[1] ?? null;
+  if (dec) dec.setAttribute('aria-label', controlAria(t('speedDecreaseAria'), decreaseShortcut));
+  if (inc) inc.setAttribute('aria-label', controlAria(t('speedIncreaseAria'), increaseShortcut));
+  if (readout) readout.setAttribute('aria-label', t('speedResetAria'));
+  if (tooltipAnchor && document.getElementById(BAR_ID)?.contains(tooltipAnchor)) {
+    const shortcut =
+      tooltipAnchor === readout ? undefined : tooltipAnchor === inc ? increaseShortcut : decreaseShortcut;
+    const label =
+      tooltipAnchor === readout
+        ? t('speedResetAria')
+        : tooltipAnchor === inc
+          ? t('speedIncreaseAria')
+          : t('speedDecreaseAria');
+    showSpeedTooltip(tooltipAnchor, label, shortcut);
+  }
+}
+
 function createSpeedBarCluster(): HTMLElement {
   const cluster = document.createElement('div');
   cluster.id = BAR_ID;
@@ -456,8 +606,7 @@ function createSpeedBarCluster(): HTMLElement {
   const dec = document.createElement('button');
   dec.type = 'button';
   dec.className = 'qt-speed-bar-btn';
-  dec.setAttribute('aria-label', t('speedDecreaseAria'));
-  dec.setAttribute('title', t('speedDecreaseAria'));
+  bindSpeedTooltip(dec, t('speedDecreaseAria'), decreaseShortcut);
   dec.append(createChromeIcon(ICON_DECREASE));
   dec.addEventListener('click', (e) => {
     e.preventDefault();
@@ -468,8 +617,7 @@ function createSpeedBarCluster(): HTMLElement {
   const readout = document.createElement('button');
   readout.type = 'button';
   readout.className = 'qt-speed-bar-readout';
-  readout.setAttribute('aria-label', t('speedResetAria'));
-  readout.setAttribute('title', t('speedResetAria'));
+  bindSpeedTooltip(readout, t('speedResetAria'));
   readout.textContent = formatBarReadout(preferredSpeed);
   readout.addEventListener('click', (e) => {
     e.preventDefault();
@@ -480,8 +628,7 @@ function createSpeedBarCluster(): HTMLElement {
   const inc = document.createElement('button');
   inc.type = 'button';
   inc.className = 'qt-speed-bar-btn';
-  inc.setAttribute('aria-label', t('speedIncreaseAria'));
-  inc.setAttribute('title', t('speedIncreaseAria'));
+  bindSpeedTooltip(inc, t('speedIncreaseAria'), increaseShortcut);
   inc.append(createChromeIcon(ICON_INCREASE));
   inc.addEventListener('click', (e) => {
     e.preventDefault();
@@ -502,6 +649,7 @@ function injectSpeedBar(): boolean {
 
   if (document.getElementById(BAR_ID)) {
     updateSpeedBar();
+    refreshSpeedBarLabels();
     return true;
   }
 
@@ -1038,6 +1186,8 @@ export function configureSpeedControl(config: SpeedConfig): void {
   currentDefaultSpeed = config.defaultSpeed;
   showBarButtons = config.showBarButtons;
   active = config.enabled;
+  decreaseShortcut = config.speedDecreaseShortcut || 'Shift+,';
+  increaseShortcut = config.speedIncreaseShortcut || 'Shift+.';
 
   const targetSpeed = clampSpeed(config.defaultSpeed > 0 ? config.defaultSpeed : config.lastSpeed);
   const needEngine = config.enabled || config.showBarButtons;

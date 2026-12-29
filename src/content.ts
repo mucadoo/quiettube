@@ -267,6 +267,8 @@ function applySettings(settings: Settings): void {
     showBarButtons: settings.enabled && settings.speedBarButtons,
     defaultSpeed: settings.defaultSpeed,
     lastSpeed: settings.lastSpeed,
+    speedDecreaseShortcut: settings.speedDecreaseShortcut,
+    speedIncreaseShortcut: settings.speedIncreaseShortcut,
   });
   configurePlayerShortcuts({
     enabled: settings.enabled,
