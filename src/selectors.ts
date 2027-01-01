@@ -72,11 +72,18 @@ export const HIDE_SELECTORS: Partial<Record<Feature, string[]>> = {
     '#masthead-ad',
   ],
   featuredShelves: [
-    // Branded home shelves: Premium upsells, "Top hyped videos", podcast promos, etc.
+    // Branded home shelves: Premium upsells, "Top hyped videos", Playables, podcast promos, etc.
     'ytd-rich-section-renderer:has(ytd-brand-video-shelf-renderer)',
     'ytd-brand-video-shelf-renderer',
     'ytd-brand-video-singleton-renderer',
     'ytd-rich-section-renderer:has(a[href^="/premium"])',
+    'ytd-rich-section-renderer:has(ytd-mini-game-card-view-model)',
+    'ytd-rich-section-renderer:has(mini-game-card-view-model)',
+    'ytd-rich-section-renderer:has(a[href^="/playables"])',
+    'ytd-rich-shelf-renderer:has(a[href^="/playables"])',
+    'ytd-rich-item-renderer:has(ytd-mini-game-card-view-model)',
+    'ytd-mini-game-card-view-model',
+    'mini-game-card-view-model',
     'ytd-banner-promo-renderer',
     'ytd-statement-banner-renderer',
     'ytd-mealbar-promo-renderer',

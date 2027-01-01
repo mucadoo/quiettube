@@ -53,7 +53,7 @@ export const FEATURES = {
   },
   featuredShelves: {
     label: 'Hide featured / Premium shelves',
-    description: 'Remove branded shelves like Premium promos and “Top hyped videos”',
+    description: 'Remove branded shelves like Premium promos, Playables, and “Top hyped videos”',
     category: 'feed',
   },
   surveys: {
